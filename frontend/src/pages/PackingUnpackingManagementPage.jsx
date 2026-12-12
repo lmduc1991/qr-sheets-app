@@ -78,21 +78,18 @@ export default function PackingUnpackingManagementPage() {
   const initial = useMemo(() => loadSettings() || {}, []);
   const [settings, setSettings] = useState(initial);
 
-  const packingSpreadsheetId = useMemo(() => {
-    return (
-      String(settings.packingSpreadsheetId || "").trim() ||
-      extractSpreadsheetId(settings.packingUrl || settings.packingSheetUrl || "")
-    );
-  }, [settings]);
-
-  const orTab = String(settings.packingOrSheetName || settings.or_tab_label || settings.orTabLabel || "OR").trim();
+  const orTab = String(settings.packingOrSheetName ?? settings.or_tab_label ?? settings.orTabLabel ?? "OR").trim();
   const graftingTab = String(
-    settings.packingGraftingSheetName || settings.grafting_tab_label || settings.graftingTabLabel || "GRAFTING"
+    settings.packingGraftingSheetName ?? settings.grafting_tab_label ?? settings.graftingTabLabel ?? "GRAFTING"
   ).trim();
 
-  const [packingUrl, setPackingUrl] = useState(settings.packingUrl || settings.packingSheetUrl || "");
+  const [packingUrl, setPackingUrl] = useState(settings.packingUrl || settings.packingSheetUrl || settings.packingSpreadsheetId || "");
   const [tabs, setTabs] = useState([]);
   const [loadingTabs, setLoadingTabs] = useState(false);
+  const [loadedTabsId, setLoadedTabsId] = useState("");
+  const [scanWork, setScanWork] = useState(0);
+  const [startingScan, setStartingScan] = useState(false);
+  const [resetting, setResetting] = useState(false);
 
   const [error, setError] = useState("");
   const [msg, setMsg] = useState("");
@@ -151,6 +148,13 @@ export default function PackingUnpackingManagementPage() {
     note: "",
   });
 
+  const draftId = extractSpreadsheetId(packingUrl);
+  const savedId = String(settings.packingSpreadsheetId || "").trim();
+  const setupChanged = !draftId || draftId !== savedId;
+  const operationActive = [orPackState, orUnpackState, graftPackState, graftUnpackState]
+    .some((state) => state.step !== "idle" || state.record);
+  const setupLocked = operationActive || scannerOn || startingScan || scanWork > 0 || savingPack || savingUnpack || resetting;
+
   useEffect(() => {
     const on = () => setSettings(loadSettings() || {});
     window.addEventListener("qr_settings_changed", on);
@@ -183,6 +187,7 @@ export default function PackingUnpackingManagementPage() {
     setError("");
     setMsg("");
 
+    setStartingScan(true);
     await stopScanner();
     setScannerOn(true);
 
@@ -197,13 +202,20 @@ export default function PackingUnpackingManagementPage() {
             scanLockRef.current = false;
             return;
           }
-          await stopScanner();
-          await onScan(value);
+          setScanWork((n) => n + 1);
+          try {
+            await stopScanner();
+            await onScan(value);
+          } finally {
+            setScanWork((n) => Math.max(0, n - 1));
+          }
         },
       });
     } catch (e) {
       await stopScanner();
       setError(e?.message || "Failed to start scanner.");
+    } finally {
+      setStartingScan(false);
     }
   }
 
@@ -216,20 +228,35 @@ export default function PackingUnpackingManagementPage() {
   const loadTabs = async () => {
     setError("");
     setMsg("");
+    if (setupLocked || loadingTabs) return;
 
-    const id = packingSpreadsheetId || extractSpreadsheetId(packingUrl);
+    const url = packingUrl.trim();
+    const id = extractSpreadsheetId(url);
     if (!id) return setError("Packing sheet link invalid (cannot find spreadsheet ID).");
 
-    updateSettings({
-      packingUrl: packingUrl.trim(),
-      packingSpreadsheetId: id,
-    });
-
     setLoadingTabs(true);
+    setTabs([]);
+    setLoadedTabsId("");
     try {
-      const t = await getSheetTabs(id);
-      setTabs(t || []);
-      setMsg("Tabs loaded.");
+      const t = await getSheetTabs(id, { forceRefresh: true });
+      if (!Array.isArray(t) || !t.length) throw new Error("No sheet tabs returned.");
+      const nextOr = t.includes(orTab) ? orTab : (t.includes("OR") ? "OR" : "");
+      const nextGrafting = t.includes(graftingTab) ? graftingTab : (t.includes("GRAFTING") ? "GRAFTING" : "");
+
+      // Commit the URL and ID together only after a successful response.
+      updateSettings({
+        packingUrl: url,
+        packingSpreadsheetId: id,
+        packingOrSheetName: nextOr,
+        or_tab_label: nextOr,
+        orTabLabel: nextOr,
+        packingGraftingSheetName: nextGrafting,
+        grafting_tab_label: nextGrafting,
+        graftingTabLabel: nextGrafting,
+      });
+      setTabs(t);
+      setLoadedTabsId(id);
+      setMsg(`Loaded ${t.length} tab(s) from the selected Google Sheet. Choose OR and GRAFTING tabs.`);
     } catch (e) {
       setError(e?.message || "Failed to load tabs.");
     } finally {
@@ -263,15 +290,21 @@ export default function PackingUnpackingManagementPage() {
   };
 
   const ensurePackingSetup = (needs = "or") => {
-    const id = packingSpreadsheetId || extractSpreadsheetId(packingUrl);
-    if (!id) {
-      setError("Packing sheet is not set. Paste link and load tabs first.");
+    const id = extractSpreadsheetId(packingUrl);
+    const current = loadSettings() || {};
+    if (!id || loadingTabs || id !== String(current.packingSpreadsheetId || "").trim()) {
+      setError("Google Sheet link changed or is not set. Click Load Tabs first.");
       return null;
     }
 
     const tabName = needs === "grafting" ? graftingTab : orTab;
     if (!String(tabName || "").trim()) {
       setError(needs === "grafting" ? "Grafting tab name is required." : "OR tab name is required.");
+      return null;
+    }
+
+    if (loadedTabsId === id && !tabs.includes(tabName)) {
+      setError("Please select a valid sheet tab.");
       return null;
     }
 
@@ -924,12 +957,19 @@ export default function PackingUnpackingManagementPage() {
           Google Sheet link
           <input
             value={packingUrl}
-            onChange={(e) => setPackingUrl(e.target.value)}
+            onChange={(e) => {
+              setPackingUrl(e.target.value);
+              setTabs([]);
+              setLoadedTabsId("");
+              setError("");
+              setMsg("");
+            }}
+            disabled={setupLocked || loadingTabs}
             placeholder="https://docs.google.com/spreadsheets/d/..."
           />
         </label>
 
-        <button onClick={loadTabs} disabled={loadingTabs}>
+        <button onClick={loadTabs} disabled={loadingTabs || setupLocked || !draftId}>
           {loadingTabs ? "Loading..." : "Load Tabs"}
         </button>
 
@@ -942,11 +982,12 @@ export default function PackingUnpackingManagementPage() {
                 updateSettings({
                   packingOrSheetName: e.target.value,
                   or_tab_label: e.target.value,
+                  orTabLabel: e.target.value,
                 })
               }
-              disabled={loadingTabs || !tabs.length}
+              disabled={setupLocked || loadingTabs || setupChanged || loadedTabsId !== draftId || !tabs.length}
             >
-              {!tabs.length && <option value="">-- Select OR tab --</option>}
+              <option value="">-- Select OR tab --</option>
               {tabs.map((t) => (
                 <option key={`or-${t}`} value={t}>
                   {t}
@@ -963,11 +1004,12 @@ export default function PackingUnpackingManagementPage() {
                 updateSettings({
                   packingGraftingSheetName: e.target.value,
                   grafting_tab_label: e.target.value,
+                  graftingTabLabel: e.target.value,
                 })
               }
-              disabled={loadingTabs || !tabs.length}
+              disabled={setupLocked || loadingTabs || setupChanged || loadedTabsId !== draftId || !tabs.length}
             >
-              {!tabs.length && <option value="">-- Select GRAFTING tab --</option>}
+              <option value="">-- Select GRAFTING tab --</option>
               {tabs.map((t) => (
                 <option key={`graft-${t}`} value={t}>
                   {t}
@@ -980,22 +1022,38 @@ export default function PackingUnpackingManagementPage() {
         <div style={{ marginTop: 10, fontSize: 13, opacity: 0.8 }}>
           Load tabs, then choose OR and GRAFTING tabs. Settings save immediately when you change the dropdowns.
         </div>
+        {setupChanged && <div className="alert" style={{ marginTop: 10 }}>Click Load Tabs to apply the new Google Sheet link before scanning.</div>}
+        {setupLocked && <div style={{ marginTop: 10 }}>
+          Finish or reset the current operation before changing the sheet or tabs.
+          <button style={{ marginLeft: 8 }} disabled={savingPack || savingUnpack || startingScan || scanWork > 0 || resetting} onClick={async () => {
+            setResetting(true);
+            try {
+              await stopScanner();
+              resetOrStates();
+              resetGraftStates();
+              setError("");
+              setMsg("");
+            } finally {
+              setResetting(false);
+            }
+          }}>Reset current operation</button>
+        </div>}
       </div>
 
       <div className="card">
         <h3>Choose operation</h3>
 
         <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
-          <button className="primary" onClick={beginOrPacking} disabled={savingPack || savingUnpack}>
+          <button className="primary" onClick={beginOrPacking} disabled={savingPack || savingUnpack || loadingTabs || setupChanged || resetting || startingScan || scannerOn || scanWork > 0 || !orTab}>
             OR-Packing
           </button>
-          <button className="primary" onClick={beginOrUnpacking} disabled={savingPack || savingUnpack}>
+          <button className="primary" onClick={beginOrUnpacking} disabled={savingPack || savingUnpack || loadingTabs || setupChanged || resetting || startingScan || scannerOn || scanWork > 0 || !orTab}>
             OR-Unpacking
           </button>
-          <button className="primary" onClick={beginGraftingPacking} disabled={savingPack || savingUnpack}>
+          <button className="primary" onClick={beginGraftingPacking} disabled={savingPack || savingUnpack || loadingTabs || setupChanged || resetting || startingScan || scannerOn || scanWork > 0 || !graftingTab}>
             Grafting-Packing
           </button>
-          <button className="primary" onClick={beginGraftingUnpacking} disabled={savingPack || savingUnpack}>
+          <button className="primary" onClick={beginGraftingUnpacking} disabled={savingPack || savingUnpack || loadingTabs || setupChanged || resetting || startingScan || scannerOn || scanWork > 0 || !graftingTab}>
             Grafting-Unpacking
           </button>
         </div>
