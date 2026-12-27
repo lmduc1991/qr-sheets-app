@@ -1033,3 +1033,11 @@ export async function getLabelCheckRowsByOneToMany({
     { timeoutMs: 15000 }
   );
 }
+
+// Shared configurable report operations. No cache on report lookups: a scan must
+// reflect the current destination and data, not a record from another sheet.
+export const getMappedReportTabs = async (spreadsheetId) => (await callApi("mappedReportTabs", {spreadsheetId}, { timeoutMs: 60000 })).tabs || [];
+export const getMappedReportSchema = (payload) => callApi("mappedReportSchema", payload, { timeoutMs: 60000 });
+export const lookupMappedReport = (payload) => callApi("mappedReportLookup", payload, { timeoutMs: 60000 });
+export const saveMappedReport = (payload) => callApi("mappedReportSave", payload, { timeoutMs: 60000 });
+export const saveMappedStorage = (payload) => callApi("mappedStorageAction", payload, { timeoutMs: 60000 });

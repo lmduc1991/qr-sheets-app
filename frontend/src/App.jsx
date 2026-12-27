@@ -8,6 +8,7 @@ import HarvestManagementPage from "./pages/HarvestManagementPage";
 import BinStoragePage from "./pages/BinStoragePage";
 import PackingUnpackingManagementPage from "./pages/PackingUnpackingManagementPage";
 import LabelCheckPage from "./pages/LabelCheckPage";
+import MappedReport from "./components/MappedReport";
 import { loadSettings, onSettingsChange } from "./store/settingsStore";
 
 export default function App() {
@@ -62,22 +63,22 @@ export default function App() {
 
           <Route
             path="/harvest"
-            element={hasSetup ? <HarvestManagementPage /> : <Navigate to="/setup" replace />}
+            element={hasSetup ? <MappedReport key="harvest" group="harvest"><HarvestManagementPage /></MappedReport> : <Navigate to="/setup" replace />}
           />
 
           <Route
             path="/storage"
-            element={hasSetup ? <BinStoragePage /> : <Navigate to="/setup" replace />}
+            element={hasSetup ? <MappedReport key="storage" group="storage"><BinStoragePage /></MappedReport> : <Navigate to="/setup" replace />}
           />
 
           <Route
             path="/packing"
-            element={hasSetup ? <PackingUnpackingManagementPage /> : <Navigate to="/setup" replace />}
+            element={hasSetup ? <MappedReport key="packing" group="packing"><PackingUnpackingManagementPage /></MappedReport> : <Navigate to="/setup" replace />}
           />
 
           <Route
             path="/label-check"
-            element={hasSetup ? <LabelCheckPage /> : <Navigate to="/setup" replace />}
+            element={hasSetup ? <MappedReport key="label" group="label"><LabelCheckPage /></MappedReport> : <Navigate to="/setup" replace />}
           />
 
           <Route path="*" element={<Navigate to="/" replace />} />
