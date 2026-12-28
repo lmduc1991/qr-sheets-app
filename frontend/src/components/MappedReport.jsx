@@ -6,7 +6,9 @@ import { getPhotoCount } from "../store/harvestStore";
 import HarvestCapture from "./HarvestCapture";
 import ExportHarvestZipButton from "./ExportHarvestZipButton";
 import { REPORT_PROFILES, REPORT_GROUPS, isStorageProfile, reportRequiredFields, reportScanFields, requiresConfirmation, reportSheetId } from "../utils/reportProfiles";
+import MappedStorageReport from "./MappedStorageReport";
 import "./MappedReport.css";
+import MappedPacking from "./MappedPacking";
 
 const getProfile = (profile, mode) => {
   const profiles=loadSettings()?.mappedReportProfiles||{};
@@ -174,10 +176,14 @@ function ScanningProfile({profile,onBusyChange}) {
   }
   async function lookup(next) {
     if(!config||missing.length||editing) return;
+    let missingProcessing=false;
     await run(async()=>{
       setStatus("Searching report…");setLoaded(false);setRows([]);setRow(null);
       const result=await lookupMappedReport(request({keys:{...next,firstLabelType}}));
       if(!mounted.current) return;
+      if(profile==="harvest"&&mode==="processing"&&!result.rows?.length) {
+        missingProcessing=true;return;
+      }
       setRows(result.rows||[]);setLocked(result.lockedFields||[]);setLoaded(true);setFinished(false);
       if(result.rows?.length===1) fillForm(result.rows[0]);
       else if(!result.rows?.length) setForm({});
@@ -191,17 +197,26 @@ function ScanningProfile({profile,onBusyChange}) {
       }
       else setStatus(mode==="OUT"?"No membership found. OUT cannot be completed.":"New membership. Confirm IN to create a report row.");
     });
+    if(missingProcessing&&mounted.current) {
+      window.alert("QR not found in the processing report. Scan another label.");
+      reset(false);
+      return "qr";
+    }
   }
   async function accept(field, value) {
     const v=String(value||"").trim(); if(!v) return setError("Enter or scan a QR value.");
     if(field==="confirmation") {
-      setConfirmation(v);
-      if(!sameQR(v,keys.qr)) setError("Confirmation label does not match.");
-      else {setError("");setStatus("Confirmation label matched.");}
+      setManual(prev=>({...prev,confirmation:""}));
+      if(!sameQR(v,keys.qr)) {
+        setConfirmation("");
+        setError("");setStatus("Scan the matching confirmation label.");
+        window.alert("Confirmation label does not match. Scan the corresponding label again.");
+        return "confirmation";
+      } else {setConfirmation(v);setError("");setStatus("Confirmation label matched.");}
       return;
     }
     const next={...keys,[field]:v};setKeys(next);setManual(prev=>({...prev,[field]:""}));setError("");
-    if(scanFields.every(f=>next[f.id])) await lookup(next);
+    if(scanFields.every(f=>next[f.id])) return lookup(next);
   }
   async function openScan(field) {
     if(busyRef.current||sessionRef.current) return;
@@ -210,7 +225,11 @@ function ScanningProfile({profile,onBusyChange}) {
     try {
       const handle=await startQrScanner({elementId:hostId,onScan:async value=>{
         if(session.cancelled||session.accepted||sessionRef.current!==session||!mounted.current)return;
-        session.accepted=true;await stopScan();if(mounted.current)await accept(field,value);
+        session.accepted=true;await stopScan();
+        if(mounted.current) {
+          const retry=await accept(field,value);
+          if(retry&&mounted.current) await openScan(retry);
+        }
       }});
       session.handle=handle;
       if(session.cancelled||session.accepted||sessionRef.current!==session||!mounted.current) await handle.stop().catch(()=>{});
@@ -261,6 +280,7 @@ function ScanningProfile({profile,onBusyChange}) {
       <label className="field">Operation<select value={mode} onChange={e=>switchMode(e.target.value)} disabled={busy||!!scanning}>{def.modes.map(m=><option key={m.id} value={m.id}>{m.label}</option>)}</select></label>
       <button onClick={()=>{reset();setEditing(true);}} disabled={busy||!!scanning}>Report Settings</button>
       {!editing&&config&&<span>{config.sheetName} · {config.headerRow?"Header row "+config.headerRow:"No header"}</span>}
+      {profile==="harvest"&&<ExportHarvestZipButton/>}
     </div>
     {editing&&<MappingEditor key={mode} profile={profile} mode={mode} current={config} onSave={c=>{reset();setConfig(c);setEditing(false);setStatus("Report mapping saved.");}} onCancel={()=>setEditing(false)}/>}
     {!editing&&missing.length>0&&<div role="alert" className="alert alert-error">Missing required mappings: {missing.map(k=>def.fields.find(f=>f.id===k)?.label||k).join(", ")}. Open Report Settings.</div>}
@@ -283,7 +303,7 @@ function ScanningProfile({profile,onBusyChange}) {
       {loaded&&!finished&&(row||storage&&mode==="IN"&&rows.length===0)&&profile!=="label"&&<div className="card">
         <h3>{storage?"Confirm "+mode:"Enter mapped values"}</h3>
         {requiresConfirmation(profile,mode)&&scannerField("confirmation","Confirmation QR (same label)")}
-        {profile==="harvest"&&mode==="harvest"&&row&&<><h4>Harvest photos</h4><HarvestCapture itemId={keys.qr}/><ExportHarvestZipButton/></>}
+        {profile==="harvest"&&mode==="harvest"&&row&&<><h4>Harvest photos</h4><HarvestCapture itemId={keys.qr}/></>}
         {formFields.map(f=>f.id==="photoCount"?<p key={f.id}>Photo count is taken from the photos captured for this QR.</p>:<label className="field" key={f.id}>{f.label}{locked.includes(f.id)?" (formula protected)":""}
           <input type={f.type==="number"?"number":"text"} min={f.type==="number"?0:undefined} step="any" value={form[f.id]||""} onChange={e=>setForm(x=>({...x,[f.id]:e.target.value}))} disabled={busy||locked.includes(f.id)} placeholder={f.type==="date"?"YYYY-MM-DD":f.id==="note"?"Append note":""}/>
         </label>)}
@@ -313,7 +333,11 @@ export default function MappedReport({group,children}) {
     {!mapped?children:<div className="page mapped-report">
       {profiles.length>1&&<div className="card"><label className="field">Report operation<select value={profile} onChange={e=>setProfileId(e.target.value)} disabled={operationBusy}>{profiles.map(p=><option key={p} value={p}>{REPORT_PROFILES[p].label}</option>)}</select></label></div>}
       <h2>{REPORT_PROFILES[profile].label}</h2>
-      <ScanningProfile key={profile} profile={profile} onBusyChange={setOperationBusy}/>
+      {isStorageProfile(profile)
+        ? <MappedStorageReport key={profile} profile={profile} onBusyChange={setOperationBusy} MappingEditor={MappingEditor} getProfile={getProfile}/>
+        : group==="packing"
+        ? <MappedPacking key={profile} profile={profile} onBusyChange={setOperationBusy} getProfile={getProfile} mappingEditor={MappingEditor} readRecord={ReadRecord}/>
+        : <ScanningProfile key={profile} profile={profile} onBusyChange={setOperationBusy}/>}
     </div>}
   </>;
 }

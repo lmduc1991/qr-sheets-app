@@ -15,3 +15,10 @@
 @media(max-width:480px){ .mapped-map-line,.mapped-details>div{grid-template-columns:1fr;} }
 .mapped-checkbox { display:flex; gap:8px; align-items:flex-start; line-height:1.4; }
 .mapped-checkbox input { margin-top:4px; }
+.mapped-storage-queue { display:grid; gap:8px; max-height:360px; overflow:auto; }
+.mapped-storage-modal-backdrop { position:fixed; inset:0; background:rgba(0,0,0,.45); z-index:100; display:grid; place-items:center; padding:20px; }
+.mapped-storage-modal { width:min(100%,420px); box-sizing:border-box; background:white; color:#222; }
+.mapped-storage-modal p { overflow-wrap:anywhere; }
+
+.mapped-packing-popup-backdrop {position:fixed;inset:0;z-index:1000;background:#0008;display:grid;place-items:center;padding:16px;}
+.mapped-packing-popup {width:min(460px,100%);background:white;box-shadow:0 5px 20px #0004;max-height:90vh;overflow:auto;}

@@ -44,17 +44,17 @@ export function reportRequiredFields(profile,mode) {
   if(isStorageProfile(profile)) required.push("membership");
   if(profile==="label") required.push("result");
   if(profile==="graft" && mode==="packing") required.push("scion","rootstock");
-  if((profile==="graft"||profile==="or") && mode==="packing") required.push("processingQuantity","packingQuantity","packingDate","binNumber");
+  if((profile==="graft"||profile==="or") && mode==="packing") required.push("processingQuantity","packingQuantity","packingDate");
   if((profile==="graft"||profile==="or") && mode==="unpacking") required.push("packingQuantity","unpackingQuantity","unpackingDate");
   return required;
 }
 export function reportScanFields(profile,mode) {
   const def=REPORT_PROFILES[profile];
-  if(profile==="graft" && mode==="packing") return [field("firstLabel","Scion or rootstock QR"),def.fields[0]];
+  if(profile==="graft" && mode==="packing") return [def.fields.find(f=>f.id==="scion"),def.fields.find(f=>f.id==="rootstock")];
   if(profile==="label"&&mode==="many") return ["second","first"].map(key=>def.fields.find(f=>f.id===key));
   return def.keys.map(key=>def.fields.find(f=>f.id===key));
 }
-export const requiresConfirmation = (profile,mode)=>profile==="harvest"||(profile==="or"&&mode==="packing");
+export const requiresConfirmation = (profile)=>profile==="harvest";
 export function reportSheetId(value) {
   const m=String(value||"").trim().match(/^https:\/\/docs\.google\.com\/spreadsheets\/d\/([a-zA-Z0-9_-]+)(?:[/?#]|$)/);
   return m ? m[1] : "";
