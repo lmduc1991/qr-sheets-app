@@ -134,9 +134,11 @@ function ScanningProfile({profile,onBusyChange}) {
   const [firstLabelType,setFirstLabelType]=useState("scion");
   const [rows,setRows]=useState([]),[row,setRow]=useState(null),[locked,setLocked]=useState([]);
   const [form,setForm]=useState({}),[loaded,setLoaded]=useState(false),[finished,setFinished]=useState(false);
+  const [formMode,setFormMode]=useState("create");
   const [error,setError]=useState(""),[status,setStatus]=useState(""),[busy,setBusy]=useState(false);
   const [scanning,setScanning]=useState(""),[confirmation,setConfirmation]=useState("");
   const sessionRef=useRef(null), busyRef=useRef(false), mounted=useRef(true);
+  const harvestFlow=profile==="harvest";
   const storage=isStorageProfile(profile), keepFirst=(storage||profile==="label"&&mode==="many");
   const scanFields=reportScanFields(profile,mode);
   const missing=config?reportRequiredFields(profile,mode).filter(f=>!config.mapping[f]):[];
@@ -165,27 +167,33 @@ function ScanningProfile({profile,onBusyChange}) {
     try {await fn();} catch(e) {if(mounted.current){setError(e?.message||"Operation failed.");setStatus("");}}
     finally {busyRef.current=false;if(mounted.current)setBusy(false);}
   }
-  function fillForm(selected) {
+  function fillForm(selected, protectedFields=locked) {
     const initial={};
     for(const f of formFields) {
       if(f.id==="note"||f.id==="photoCount") continue;
       // Existing row values are displayed separately. Date defaults apply only when blank.
-      initial[f.id]=selected?.mapped?.[f.id] || (f.type==="date"?today():"");
+      const value=selected?.mapped?.[f.id];
+      initial[f.id]=String(value??"").trim()!==""?String(value):(f.type==="date"?today():"");
     }
     setForm(initial);setRow(selected);
+    // A prepopulated QR is not yet a completed operation. Only that operation's
+    // actual values count; zero is valid data, and notes/timestamps are shared.
+    const hasData=harvestFlow&&formFields.some(f=>f.id!=="note"&&!protectedFields.includes(f.id)&&String(selected?.mapped?.[f.id]??"").trim()!=="");
+    setFormMode(hasData?"view":"create");
   }
-  async function lookup(next) {
+  async function lookup(next, verified=confirmation) {
     if(!config||missing.length||editing) return;
+    if(harvestFlow&&!sameQR(verified,next.qr)) return;
     let missingProcessing=false;
     await run(async()=>{
       setStatus("Searching report…");setLoaded(false);setRows([]);setRow(null);
-      const result=await lookupMappedReport(request({keys:{...next,firstLabelType}}));
+      const result=await lookupMappedReport(request({keys:{...next,firstLabelType},confirmation:verified}));
       if(!mounted.current) return;
       if(profile==="harvest"&&mode==="processing"&&!result.rows?.length) {
         missingProcessing=true;return;
       }
       setRows(result.rows||[]);setLocked(result.lockedFields||[]);setLoaded(true);setFinished(false);
-      if(result.rows?.length===1) fillForm(result.rows[0]);
+      if(result.rows?.length===1) fillForm(result.rows[0],result.lockedFields||[]);
       else if(!result.rows?.length) setForm({});
       if(result.created) setStatus(profile==="label"?"New label pair added for review. It is NOT a verified match.":"QR not found. New report row created.");
       else if(result.rows?.length>1) setStatus("Multiple matching rows. Select the correct row.");
@@ -200,25 +208,32 @@ function ScanningProfile({profile,onBusyChange}) {
     if(missingProcessing&&mounted.current) {
       window.alert("QR not found in the processing report. Scan another label.");
       reset(false);
-      return "qr";
+      return {field:"qr",keys:{}};
     }
   }
-  async function accept(field, value) {
+  async function accept(field, value, scanKeys=keys) {
     const v=String(value||"").trim(); if(!v) return setError("Enter or scan a QR value.");
     if(field==="confirmation") {
       setManual(prev=>({...prev,confirmation:""}));
-      if(!sameQR(v,keys.qr)) {
+      if(!sameQR(v,scanKeys.qr)) {
         setConfirmation("");
         setError("");setStatus("Scan the matching confirmation label.");
         window.alert("Confirmation label does not match. Scan the corresponding label again.");
-        return "confirmation";
-      } else {setConfirmation(v);setError("");setStatus("Confirmation label matched.");}
-      return;
+        return {field:"confirmation",keys:scanKeys};
+      } else {setConfirmation(v);setError("");setStatus("Confirmation label matched.");return lookup(scanKeys,v);}
     }
-    const next={...keys,[field]:v};setKeys(next);setManual(prev=>({...prev,[field]:""}));setError("");
-    if(scanFields.every(f=>next[f.id])) return lookup(next);
+    const next={...scanKeys,[field]:v};setKeys(next);setManual(prev=>({...prev,[field]:""}));setError("");
+    if(scanFields.every(f=>next[f.id])) {
+      if(harvestFlow) {
+        setStatus("Scan the matching second label.");
+        // Require a fresh scan action so the still-visible first label cannot
+        // accidentally confirm itself as the second physical label.
+        return;
+      }
+      return lookup(next);
+    }
   }
-  async function openScan(field) {
+  async function openScan(field, scanKeys=keys) {
     if(busyRef.current||sessionRef.current) return;
     setError("");setScanning(field);
     const session={accepted:false,cancelled:false,handle:null};sessionRef.current=session;
@@ -227,8 +242,8 @@ function ScanningProfile({profile,onBusyChange}) {
         if(session.cancelled||session.accepted||sessionRef.current!==session||!mounted.current)return;
         session.accepted=true;await stopScan();
         if(mounted.current) {
-          const retry=await accept(field,value);
-          if(retry&&mounted.current) await openScan(retry);
+          const retry=await accept(field,value,scanKeys);
+          if(retry&&mounted.current) await openScan(retry.field,retry.keys);
         }
       }});
       session.handle=handle;
@@ -241,11 +256,11 @@ function ScanningProfile({profile,onBusyChange}) {
     stopScan(); const next={};
     if(keep&&storage) next.parent=keys.parent;
     if(keep&&profile==="label"&&mode==="many")next.second=keys.second;
-    setKeys(next);setManual({});setRows([]);setRow(null);setLocked([]);setForm({});setLoaded(false);setFinished(false);setConfirmation("");setStatus("");setError("");
+    setKeys(next);setManual({});setRows([]);setRow(null);setLocked([]);setForm({});setLoaded(false);setFinished(false);setFormMode("create");setConfirmation("");setStatus("");setError("");
   }
   function switchMode(next) {reset();setMode(next);const c=getProfile(profile,next);setConfig(c);setEditing(!c);}
   async function save() {
-    if(!loaded||finished||busyRef.current||scanning) return;
+    if(!loaded||finished||busyRef.current||scanning||(harvestFlow&&formMode==="view")) return;
     if(!storage&&!row) return setError("Select a record first.");
     if(storage&&mode==="OUT"&&!row) return setError("Cannot OUT an item that is not in this container.");
     if(storage&&rows.length>1) return setError("Resolve duplicate membership rows before saving.");
@@ -254,7 +269,7 @@ function ScanningProfile({profile,onBusyChange}) {
       const values={};
       for(const f of formFields) {
         if(locked.includes(f.id)) continue;
-        if(f.id==="photoCount"&&profile==="harvest"&&mode==="harvest") {const count=getPhotoCount(keys.qr);if(count>0||!row?.mapped?.photoCount)values[f.id]=count;}
+        if(f.id==="photoCount"&&profile==="harvest"&&mode==="harvest") {const count=getPhotoCount(row?.mapped?.qr||keys.qr);if(count>0||!row?.mapped?.photoCount)values[f.id]=count;}
         else if(form[f.id]!==undefined&&String(form[f.id]).trim()!=="")values[f.id]=form[f.id];
       }
       const params=request({rowIndex:row?.rowIndex,expected:row?.mapped,expectedRecord:row?.record,values,confirmation});
@@ -262,6 +277,7 @@ function ScanningProfile({profile,onBusyChange}) {
       const result=storage?await saveMappedStorage(params):await saveMappedReport(params);
       if(!mounted.current)return;
       setRow(result.row);setRows([result.row]);setFinished(true);
+      if(harvestFlow) {fillForm(result.row);setFormMode("view");}
       setStatus(result.created?"QR not found. New report row created and saved.":storage?mode+" saved.":"Saved mapped cells. Formulas and unrelated columns left untouched.");
     });
   }
@@ -289,25 +305,29 @@ function ScanningProfile({profile,onBusyChange}) {
         <h3>{def.modes.find(m=>m.id===mode).label}</h3>
         {profile==="graft"&&mode==="packing"&&<label className="field">First QR type (used only for a newly created row)<select value={firstLabelType} onChange={e=>setFirstLabelType(e.target.value)} disabled={!!keys.firstLabel||busy||!!scanning}><option value="scion">Scion</option><option value="rootstock">Rootstock</option></select></label>}
         {scanFields.map((f,i)=>scanFields.slice(0,i).every(x=>keys[x.id])?scannerField(f.id,f.label):null)}
+        {harvestFlow&&keys.qr&&scannerField("confirmation","Confirmation QR (same label)")}
         {scanning&&<button onClick={stopScan}>Cancel Scan</button>}
         <div id={hostId} className="mapped-reader" style={{display:scanning?"block":"none"}}/>
-        {!loaded&&!scanning&&!busy&&scanFields.every(f=>keys[f.id])&&<button onClick={()=>lookup(keys)}>Retry lookup</button>}
+        {!loaded&&!scanning&&!busy&&scanFields.every(f=>keys[f.id])&&(!harvestFlow||sameQR(confirmation,keys.qr))&&<button onClick={()=>lookup(keys)}>Retry lookup</button>}
         <button onClick={()=>reset(false)} disabled={busy}>Reset / New scan</button>
         {keepFirst&&loaded&&!finished&&<button onClick={()=>reset(true)} disabled={busy||!!scanning}>{storage?"Skip child":"Next label A"}</button>}
       </div>
       {rows.length>1&&<div className="card">
         <h3>Choose matching row</h3>
-        {rows.map(r=><button className={row?.rowIndex===r.rowIndex?"primary":""} key={r.rowIndex} onClick={()=>fillForm(r)} disabled={busy}>Row {r.rowIndex}{r.mapped.size?" · "+r.mapped.size:""}{r.mapped.number?" · No. "+r.mapped.number:""}</button>)}
+        {rows.map(r=><button className={row?.rowIndex===r.rowIndex?"primary":""} key={r.rowIndex} onClick={()=>{fillForm(r);setFinished(false);}} disabled={busy||!!scanning}>Row {r.rowIndex}{r.mapped.size?" · "+r.mapped.size:""}{r.mapped.number?" · No. "+r.mapped.number:""}</button>)}
       </div>}
       <ReadRecord row={row}/>
-      {loaded&&!finished&&(row||storage&&mode==="IN"&&rows.length===0)&&profile!=="label"&&<div className="card">
-        <h3>{storage?"Confirm "+mode:"Enter mapped values"}</h3>
-        {requiresConfirmation(profile,mode)&&scannerField("confirmation","Confirmation QR (same label)")}
-        {profile==="harvest"&&mode==="harvest"&&row&&<><h4>Harvest photos</h4><HarvestCapture itemId={keys.qr}/></>}
+      {loaded&&(!finished||harvestFlow)&&(row||storage&&mode==="IN"&&rows.length===0)&&profile!=="label"&&<div className="card">
+        <h3>{harvestFlow?(mode==="harvest"?"Harvest Form":"Processing Form"):storage?"Confirm "+mode:"Enter mapped values"}</h3>
+        {harvestFlow&&formMode==="view"&&<p>Saved information. Press Edit to make changes.</p>}
+        {profile==="harvest"&&mode==="harvest"&&row&&formMode!=="view"&&<><h4>Harvest photos</h4><HarvestCapture itemId={row.mapped.qr||keys.qr}/></>}
         {formFields.map(f=>f.id==="photoCount"?<p key={f.id}>Photo count is taken from the photos captured for this QR.</p>:<label className="field" key={f.id}>{f.label}{locked.includes(f.id)?" (formula protected)":""}
-          <input type={f.type==="number"?"number":"text"} min={f.type==="number"?0:undefined} step="any" value={form[f.id]||""} onChange={e=>setForm(x=>({...x,[f.id]:e.target.value}))} disabled={busy||locked.includes(f.id)} placeholder={f.type==="date"?"YYYY-MM-DD":f.id==="note"?"Append note":""}/>
+          <input type={f.type==="number"?"number":"text"} min={f.type==="number"?0:undefined} step="any" value={harvestFlow&&formMode==="view"?String(row?.mapped?.[f.id]??""):(form[f.id]??"")} onChange={e=>setForm(x=>({...x,[f.id]:e.target.value}))} disabled={busy||locked.includes(f.id)||(harvestFlow&&formMode==="view")} placeholder={f.type==="date"?"YYYY-MM-DD":f.id==="note"?"Append note":""}/>
         </label>)}
-        <button className="primary" onClick={save} disabled={busy||!!scanning||(requiresConfirmation(profile,mode)&&!sameQR(confirmation,keys.qr))}>{busy?"Saving…":storage?"Save "+mode:"Save mapped values"}</button>
+        {harvestFlow&&<button className="primary" style={formMode==="create"?{filter:"blur(0.4px)"}:undefined} disabled={formMode!=="view"||busy||!!scanning} onClick={()=>{fillForm(row);setFormMode("edit");setFinished(false);setStatus("");}}>Edit</button>}
+        {(!harvestFlow||formMode!=="view")&&<button className="primary" onClick={save} disabled={busy||!!scanning||(requiresConfirmation(profile,mode)&&!sameQR(confirmation,keys.qr))}>{busy?"Saving…":storage?"Save "+mode:"Save mapped values"}</button>}
+        {harvestFlow&&formMode==="edit"&&<button onClick={()=>{fillForm(row);setFormMode("view");setError("");setStatus("");}}>Cancel edit</button>}
+        {harvestFlow&&formMode==="view"&&!finished&&<button className="primary" onClick={()=>reset(false)}>Scan next</button>}
       </div>}
       {finished&&<button className="primary" onClick={()=>reset(keepFirst)}>Scan next</button>}
     </>}
