@@ -197,7 +197,7 @@ export default function MappedStorageReport({profile,onBusyChange,MappingEditor,
               <button onClick={()=>replaceQueue(queueRef.current.filter(x=>x!==entry))} disabled={busy||!!popup}>Remove</button>
             </div>)}
           </div>}
-          {config.mapping.note&&<label className="field">Note (append to each scanned record)<textarea value={note} onChange={e=>setNote(e.target.value)} disabled={busy||!!popup}/></label>}
+          {config.mapping.note&&<label className="field">Note (included on each new event)<textarea value={note} onChange={e=>setNote(e.target.value)} disabled={busy||!!popup}/></label>}
           <button onClick={()=>{replaceQueue([]);if(sessionRef.current)sessionRef.current.lastValue="";setStatus("Cleared scans.");}} disabled={busy||!!popup||!queue.length}>Clear Scans</button>
           <button className="primary" onClick={save} disabled={busy||!!popup||!queue.length}>{busy?"Working…":"Save "+mode+" ("+queue.length+")"}</button>
           <button onClick={reset} disabled={busy||!!popup}>Cancel / New parent scan</button>
