@@ -65,10 +65,10 @@ export default function MappedPacking({profile,onBusyChange,getProfile,mappingEd
   const [stage,setStage]=useState("scan"), [rows,setRows]=useState([]), [row,setRow]=useState(null), [locked,setLocked]=useState([]);
   const [form,setForm]=useState({}), [confirmation,setConfirmation]=useState("");
   const [busy,setBusy]=useState(false), [scanning,setScanning]=useState(""), [error,setError]=useState(""), [status,setStatus]=useState("");
-  const [notice,setNotice]=useState(null), [cameraWorkflow,setCameraWorkflow]=useState(false);
+  const [notice,setNotice]=useState(null), [cameraWorkflow,setCameraWorkflow]=useState(false), [editShortcut,setEditShortcut]=useState(false);
   const sessionRef=useRef(null), busyRef=useRef(false), mounted=useRef(true);
   const graftPack=profile==="graft"&&mode==="packing", pack=mode==="packing";
-  const scanFields=reportScanFields(profile,mode);
+  const scanFields=graftPack&&editShortcut?[{id:"first",label:"Scion or Rootstock QR"},{id:"qr",label:"Combination label QR"}]:reportScanFields(profile,mode);
   const missing=config?reportRequiredFields(profile,mode).filter(f=>!config.mapping[f]):[];
   const modeDef=def.modes.find(m=>m.id===mode);
   const formFields=modeDef.write.map(f=>def.fields.find(x=>x.id===f)).filter(f=>config?.mapping[f.id]);
@@ -95,7 +95,7 @@ export default function MappedPacking({profile,onBusyChange,getProfile,mappingEd
   function reset() {
     stopScan();setCameraWorkflow(false);setKeys({});setManual({});setStage("scan");setRows([]);setRow(null);setLocked([]);setForm({});setConfirmation("");setNotice(null);setError("");setStatus("");
   }
-  function switchMode(next) {reset();setMode(next);const c=getProfile(profile,next);setConfig(c);setEditing(!c);}
+  function switchMode(next) {reset();setEditShortcut(false);setMode(next);const c=getProfile(profile,next);setConfig(c);setEditing(!c);}
   function cancelWith(message){setNotice({message,retry:false});setStatus("");}
   function mismatch(message,scan){setNotice({message,retry:true,scan});setStatus("");}
   function choose(selected,candidates=rows) {
@@ -109,14 +109,16 @@ export default function MappedPacking({profile,onBusyChange,getProfile,mappingEd
     if(!pack&&!hasValue(selected.mapped.packingQuantity))return cancelWith("No Packing Record. Operation cancelled.");
     // Already-packed OR/graft records can be edited without scanning a second label.
     // New grafting records require a combination label matched to this selected pair row.
-    const next=graftPack&&!hasOperationData(selected,"packing")?"combo":"view";
+    const next=graftPack&&!editShortcut&&!hasOperationData(selected,"packing")?"combo":"view";
     setStage(next);return next;
   }
   async function lookup(next,fromCamera=false) {
     let continuation=null;
     await run(async()=>{
       setRows([]);setRow(null);setLocked([]);setStatus("Searching report…");
-      const result=await lookupMappedReport(request({keys:next}));
+      let result;
+      try {result=await lookupMappedReport(request({keys:next}));}
+      catch(e){if(editShortcut&&/Label Not Match|No Packing Record/i.test(e?.message||""))return cancelWith(e.message);throw e;}
       if(!mounted.current)return;
       const found=result.rows||[];
       if(result.created) return cancelWith("Unexpected new report row: this operation requires an existing record. Contact the app administrator.");
@@ -125,7 +127,7 @@ export default function MappedPacking({profile,onBusyChange,getProfile,mappingEd
       if(found.length===1){
         if(choose(found[0],found)==="combo"&&fromCamera)continuation={field:"combo",keys:next,row:found[0],ignore:next.rootstock};
       }
-      else {setStage("select");setStatus("Multiple matching records. Choose the correct record by size or No.");}
+      else {setStage("select");setStatus("Multiple matching records. Choose the correct row by size or report reference (No.).");}
     });
     return continuation;
   }
@@ -217,15 +219,23 @@ export default function MappedPacking({profile,onBusyChange,getProfile,mappingEd
     if(stage!=="form"||!row||busyRef.current||scanning||notice)return;
     if(profile==="or"&&pack&&!hasOperationData(row,"packing")&&!sameQR(confirmation,keys.qr))return setError("Scan the matching second QR before packing.");
     if(graftPack&&!hasOperationData(row,"packing")&&!hasValue(keys.qr))return setError("Scan the matching combination QR before packing.");
-    const qtyField=mode+"Quantity", dateField=mode+"Date", limitField=pack?"processingQuantity":"packingQuantity";
+    const qtyField=mode+"Quantity", dateField=mode+"Date";
     if(!hasValue(form[dateField]))return setError(actionName+" date is required.");
     if(!hasValue(form[qtyField])||!Number.isFinite(Number(form[qtyField]))||Number(form[qtyField])<0)return setError("Enter a valid nonnegative "+actionName.toLowerCase()+" quantity.");
-    if(!hasValue(row.mapped[limitField])||!Number.isFinite(Number(row.mapped[limitField])))return setError("Missing or invalid "+(pack?"processing":"packing")+" quantity in the report.");
-    if(Number(form[qtyField])>Number(row.mapped[limitField]))return setError(actionName+" quantity cannot exceed "+(pack?"processing":"packing")+" quantity.");
+    for(const [field,label] of [["processingQuantity","processing"],...(!pack?[["packingQuantity","packing"]]:[])]){
+      const limit=row.mapped[field];
+      if(!hasValue(limit)||!Number.isFinite(Number(limit))||Number(limit)<0)return setError("Missing or invalid "+label+" quantity in the report.");
+      if(Number(form[qtyField])>Number(limit)){
+        setNotice({message:actionName+" quantity ("+form[qtyField]+") cannot exceed "+label+" quantity ("+limit+").",stay:true});
+        return;
+      }
+    }
     await run(async()=>{
       const values={};
       for(const f of formFields)if(!locked.includes(f.id)&&hasValue(form[f.id]))values[f.id]=form[f.id];
-      const result=await saveMappedReport(request({rowIndex:row.rowIndex,expected:row.mapped,expectedRecord:row.record,confirmation,values}));
+      let result;
+      try{result=await saveMappedReport(request({rowIndex:row.rowIndex,expected:row.mapped,expectedRecord:row.record,confirmation,values}));}
+      catch(e){if(/quantity cannot exceed/i.test(e?.message||"")){setNotice({message:e.message,stay:true});return;}throw e;}
       if(!mounted.current)return;
       setRow(result.row);setRows([result.row]);setStage("finished");setStatus("Saved mapped cells. Formulas and unrelated columns left untouched.");
     });
@@ -244,6 +254,7 @@ export default function MappedPacking({profile,onBusyChange,getProfile,mappingEd
     {!editing&&config&&!missing.length&&<>
       <div className="card">
         <h3>{actionName}</h3>
+        {graftPack&&<label className="field">Scan workflow<select aria-label="Grafting packing scan workflow" value={editShortcut?"existing":"standard"} disabled={busy||!!scanning||!!notice||Object.keys(keys).length>0} onChange={e=>{reset();setEditShortcut(e.target.value==="existing");}}><option value="standard">Standard packing (scion + rootstock)</option><option value="existing">Edit existing packing (scion or rootstock + combination)</option></select></label>}
         {visibleFields.map(({id,label})=><PackingScanInput key={id} label={label} done={id==="confirmation"?confirmation:id==="combo"?keys.qr:keys[id]}
           value={manual[id]||""} disabled={busy||!!scanning||!!notice} onScan={()=>openScan(id)}
           onChange={v=>setManual(x=>({...x,[id]:v}))} onAccept={()=>accept(id,manual[id])}/>)}
@@ -253,7 +264,7 @@ export default function MappedPacking({profile,onBusyChange,getProfile,mappingEd
         <button onClick={reset} disabled={busy||!!notice}>Reset / New scan</button>
       </div>
       {stage==="select"&&<div className="card"><h3>Choose matching row</h3>
-        {rows.map(r=><button key={r.rowIndex} onClick={()=>chooseRow(r)} disabled={busy||!!notice}>Row {r.rowIndex}{recordField(r,"size","size")?" · Size "+recordField(r,"size","size"):""}{recordField(r,"number","no.")?" · No. "+recordField(r,"number","no."):""}{graftPack&&r.mapped.qr?" · Combination "+r.mapped.qr:""}</button>)}
+        {rows.map(r=><button key={r.rowIndex} onClick={()=>chooseRow(r)} disabled={busy||!!notice}>Row {r.rowIndex}{recordField(r,"size","size")?" · Size "+recordField(r,"size","size"):""}{recordField(r,"number","no.")?" · Report No. "+recordField(r,"number","no."):""}{graftPack&&r.mapped.qr?" · Combination "+r.mapped.qr:""}</button>)}
       </div>}
       {["view","confirm","form","finished"].includes(stage)&&<ReadRecord row={row}/>}
       {["view","finished"].includes(stage)&&<><button className="primary" onClick={beginForm} disabled={busy||!!notice}>{hasOperationData(row,mode)?"Edit "+actionName+" Form":actionName}</button>
@@ -264,7 +275,7 @@ export default function MappedPacking({profile,onBusyChange,getProfile,mappingEd
           <input aria-label={f.label} type={f.type==="number"?"number":f.type==="date"?"date":"text"} min={f.type==="number"?0:undefined} step={f.type==="number"?"any":undefined} value={form[f.id]??""} onChange={e=>setForm(x=>({...x,[f.id]:e.target.value}))} disabled={busy||locked.includes(f.id)||!!notice}/>}
           {f.type==="date"&&hasValue(row?.mapped?.[f.id])&&!dateInputValue(row.mapped[f.id])&&<small>Existing report date: {row.mapped[f.id]}. Select the date explicitly to confirm.</small>}
         </label>)}
-        <p>Validation: {actionName} quantity cannot exceed {pack?"processing":"packing"} quantity. Notes are appended to the existing record.</p>
+        <p>Validation: {actionName} quantity cannot exceed {pack?"processing":"processing or packing"} quantity. Notes are appended to the existing record.</p>
         <button className="primary" onClick={save} disabled={busy||!!scanning||!!notice}>{busy?"Saving…":"Save "+actionName}</button>
         <button onClick={()=>{setStage("view");setForm({});setError("");setStatus("");}} disabled={busy||!!notice}>Cancel form</button>
       </div>}
@@ -273,7 +284,7 @@ export default function MappedPacking({profile,onBusyChange,getProfile,mappingEd
     {error&&<div role="alert" className="alert alert-error">{error}</div>}
     {status&&<div role="status" className="alert alert-ok">{status}</div>}
     {notice&&<div className="mapped-packing-popup-backdrop"><section role="alertdialog" aria-modal="true" aria-label="Scan message" className="card mapped-packing-popup">
-      <p>{notice.message}</p>{notice.retry?<><button className="primary" onClick={retryNotice}>Rescan</button><button onClick={reset}>Cancel operation</button></>:<button className="primary" onClick={reset}>OK</button>}
+      <p>{notice.message}</p>{notice.retry?<><button className="primary" onClick={retryNotice}>Rescan</button><button onClick={reset}>Cancel operation</button></>:<button className="primary" onClick={notice.stay?()=>setNotice(null):reset}>OK</button>}
     </section></div>}
   </>;
 }

@@ -9,6 +9,7 @@ import { REPORT_PROFILES, REPORT_GROUPS, isStorageProfile, reportRequiredFields,
 import MappedStorageReport from "./MappedStorageReport";
 import "./MappedReport.css";
 import MappedPacking from "./MappedPacking";
+import { harvestShootError } from "../utils/harvestValidation";
 
 const getProfile = (profile, mode) => {
   const profiles=loadSettings()?.mappedReportProfiles||{};
@@ -265,11 +266,20 @@ function ScanningProfile({profile,onBusyChange}) {
     if(storage&&mode==="OUT"&&!row) return setError("Cannot OUT an item that is not in this container.");
     if(storage&&rows.length>1) return setError("Resolve duplicate membership rows before saving.");
     if(requiresConfirmation(profile,mode)&&!sameQR(confirmation,keys.qr))return setError("Scan the corresponding confirmation label.");
+    const savingHarvest=profile==="harvest"&&mode==="harvest";
+    if(savingHarvest) {
+      const effective=f=>locked.includes(f)?row?.mapped?.[f]:form[f];
+      const message=harvestShootError(form.shootCount===""?row?.mapped?.shootCount:effective("shootCount"),effective("shoot1"),effective("shoot2"));
+      if(message) {window.alert(message);setError(message);return;}
+    }
     await run(async()=>{
       const values={};
       for(const f of formFields) {
         if(locked.includes(f.id)) continue;
         if(f.id==="photoCount"&&profile==="harvest"&&mode==="harvest") {const count=getPhotoCount(row?.mapped?.qr||keys.qr);if(count>0||!row?.mapped?.photoCount)values[f.id]=count;}
+        // Shoot cells alone can be explicitly cleared during an edit, so changing
+        // a two-shoot record to one never leaves the old second length behind.
+        else if(savingHarvest&&["shoot1","shoot2"].includes(f.id)&&form[f.id]===""&&String(row?.mapped?.[f.id]??"").trim()!=="")values[f.id]="";
         else if(form[f.id]!==undefined&&String(form[f.id]).trim()!=="")values[f.id]=form[f.id];
       }
       const params=request({rowIndex:row?.rowIndex,expected:row?.mapped,expectedRecord:row?.record,values,confirmation});

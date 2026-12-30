@@ -514,6 +514,12 @@ export default function PackingUnpackingManagementPage() {
 
     const pUnpack = parseNumberStrict(unpackForm.unpackingQuantity);
     if (!pUnpack.ok) return setError('Invalid "Unpacking Quantity". Please enter a numeric value.');
+    const pProc = parseNumberStrict(getFieldCI(orUnpackState.record, "Processing Quantity"));
+    if (!pProc.ok) return setError('Missing or invalid "Processing Quantity" in the record. Cannot validate unpacking quantity.');
+    if (pUnpack.value > pProc.value) {
+      popup(`Unpacking Quantity (${pUnpack.value}) cannot be greater than Processing Quantity (${pProc.value}).`);
+      return;
+    }
     if (pUnpack.value > pPack.value) {
       popup(`Unpacking Quantity (${pUnpack.value}) cannot be greater than Packing Quantity (${pPack.value}).`);
       return;
@@ -868,6 +874,12 @@ export default function PackingUnpackingManagementPage() {
 
     const pUnpack = parseNumberStrict(unpackForm.unpackingQuantity);
     if (!pUnpack.ok) return setError('Invalid "Unpacking Quantity". Please enter a numeric value.');
+    const pProc = parseNumberStrict(getFieldCI(graftUnpackState.record, "Processing Quantity"));
+    if (!pProc.ok) return setError('Missing or invalid "Processing Quantity" in the record. Cannot validate unpacking quantity.');
+    if (pUnpack.value > pProc.value) {
+      popup(`Unpacking Quantity (${pUnpack.value}) cannot be greater than Processing Quantity (${pProc.value}).`);
+      return;
+    }
     if (pUnpack.value > pPack.value) {
       popup(`Unpacking Quantity (${pUnpack.value}) cannot be greater than Packing Quantity (${pPack.value}).`);
       return;

@@ -3,7 +3,7 @@ const qr = field("qr","QR / White Code");
 const timestamp = field("timestamp","Scan / save timestamp","auto");
 const note = field("note","Note");
 const size = field("size","Size","read");
-const number = field("number","Record number","read");
+const number = field("number","Report reference (No.) – optional","read");
 const packingFields = [
   size, number, field("processingQuantity","Processing quantity (lookup)","read"),
   field("packingDate","Packing date","date"), field("packingQuantity","Packing quantity","number"),
@@ -45,7 +45,7 @@ export function reportRequiredFields(profile,mode) {
   if(profile==="label") required.push("result");
   if(profile==="graft" && mode==="packing") required.push("scion","rootstock");
   if((profile==="graft"||profile==="or") && mode==="packing") required.push("processingQuantity","packingQuantity","packingDate");
-  if((profile==="graft"||profile==="or") && mode==="unpacking") required.push("packingQuantity","unpackingQuantity","unpackingDate");
+  if((profile==="graft"||profile==="or") && mode==="unpacking") required.push("processingQuantity","packingQuantity","unpackingQuantity","unpackingDate");
   return required;
 }
 export function reportScanFields(profile,mode) {

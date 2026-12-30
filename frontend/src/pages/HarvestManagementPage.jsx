@@ -5,6 +5,7 @@ import { getPhotoCount } from "../store/harvestStore";
 import HarvestCapture from "../components/HarvestCapture";
 import ExportHarvestZipButton from "../components/ExportHarvestZipButton";
 import { startQrScanner } from "../utils/qrScanner";
+import { harvestShootError } from "../utils/harvestValidation";
 
 function today() {
   const d = new Date();
@@ -248,9 +249,9 @@ export default function HarvestManagementPage() {
 
           setHarvestForm({
             harvestingDate: r.harvest?.harvestingDate || today(),
-            numberOfShoot: r.harvest?.numberOfShoot || "",
-            shoot1Length: r.harvest?.shoot1Length || "",
-            shoot2Length: r.harvest?.shoot2Length || "",
+            numberOfShoot: r.harvest?.numberOfShoot ?? "",
+            shoot1Length: r.harvest?.shoot1Length ?? "",
+            shoot2Length: r.harvest?.shoot2Length ?? "",
           });
           setHarvestFormMode("view");
 
@@ -324,6 +325,13 @@ export default function HarvestManagementPage() {
 
   const saveHarvest = async () => {
     setError("");
+    const message=harvestShootError(harvestForm.numberOfShoot,harvestForm.shoot1Length,harvestForm.shoot2Length);
+    if(message) {
+      window.alert(message);
+      setStatus("");
+      setError(message);
+      return;
+    }
     setStatus("Saving harvest log…");
     setIsSaving(true);
 
