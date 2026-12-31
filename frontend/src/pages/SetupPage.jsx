@@ -1,3 +1,4 @@
+import { translateText as tr, APP_LANGUAGES, setLanguage, useT } from "../i18n";
 import { useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { loadSettings, saveSettings, clearSettings } from "../store/settingsStore";
@@ -10,6 +11,7 @@ function extractSpreadsheetId(url) {
 
 export default function SetupPage() {
   const nav = useNavigate();
+  const { lang } = useT();
   const existing = useMemo(() => loadSettings(), []);
 
   const [proxyUrl, setProxyUrl] = useState(existing?.proxyUrl || "");
@@ -76,6 +78,8 @@ export default function SetupPage() {
 
   const doClear = () => {
     clearSettings();
+    // The display language is independent of report connection settings.
+    setLanguage(lang);
     setProxyUrl("");
     setItemsUrl("");
     setItemsSheetName("MASTER LIST");
@@ -87,16 +91,25 @@ export default function SetupPage() {
 
   return (
     <div className="page" style={{ maxWidth: 780 }}>
-      <h2>Setup</h2>
-
-      {error && <div className="alert alert-error">{error}</div>}
-      {msg && <div className="alert alert-ok">{msg}</div>}
+      <h2>{tr("Setup")}</h2>
 
       <div className="card">
-        <h3>1) Proxy URL</h3>
-        <label className="field">
-          Cloudflare Worker URL
-          <input
+        <h3>{tr("Language settings")}</h3>
+        <label className="field" htmlFor="app-language">
+          {tr("Language")}
+          <select id="app-language" value={lang} onChange={e => setLanguage(e.target.value)}>
+            {APP_LANGUAGES.map(option => <option key={option.id} value={option.id} lang={option.id}>{option.label}</option>)}
+          </select>
+        </label>
+        <p role="status" style={{fontSize:13,opacity:0.8}}>{tr("Changes apply immediately (no need to save setup).")}</p>
+      </div>
+
+      {error && <div className="alert alert-error">{tr(error)}</div>}
+      {msg && <div className="alert alert-ok">{tr(msg)}</div>}
+
+      <div className="card">
+        <h3>{tr("1) Proxy URL")}</h3>
+        <label className="field">{tr("Cloudflare Worker URL")}<input
             value={proxyUrl}
             onChange={(e) => setProxyUrl(e.target.value)}
             placeholder="https://xxxx.workers.dev"
@@ -105,28 +118,22 @@ export default function SetupPage() {
       </div>
 
       <div className="card">
-        <h3>2) Items Sheet (942 - Vine Master Inventory)</h3>
-        <label className="field">
-          Google Sheet link
-          <input
+        <h3>{tr("2) Items Sheet (942 - Vine Master Inventory)")}</h3>
+        <label className="field">{tr("Google Sheet link")}<input
             value={itemsUrl}
             onChange={(e) => setItemsUrl(e.target.value)}
             placeholder="https://docs.google.com/spreadsheets/d/..."
           />
         </label>
-        <label className="field">
-          Tab name
-          <input value={itemsSheetName} onChange={(e) => setItemsSheetName(e.target.value)} />
+        <label className="field">{tr("Tab name")}<input value={itemsSheetName} onChange={(e) => setItemsSheetName(e.target.value)} />
         </label>
 
         <button onClick={loadColumns} disabled={loading}>
-          {loading ? "Loading..." : "Load Columns"}
+          {loading ? tr("Loading...") : tr("Load Columns")}
         </button>
 
         {headers.length > 0 && (
-          <label className="field" style={{ marginTop: 10 }}>
-            Key Column (QR contains this value)
-            <select value={keyColumn} onChange={(e) => setKeyColumn(e.target.value)}>
+          <label className="field" style={{ marginTop: 10 }}>{tr("Key Column (QR contains this value)")}<select value={keyColumn} onChange={(e) => setKeyColumn(e.target.value)}>
               {headers.map((h) => (
                 <option key={h} value={h}>
                   {h}
@@ -138,16 +145,12 @@ export default function SetupPage() {
       </div>
 
       <div className="card">
-        <div style={{ fontSize: 13, opacity: 0.8 }}>
-          Harvest Log setup is now inside the <strong>Harvest</strong> tab (only required if you use Harvest).
-        </div>
+        <div style={{ fontSize: 13, opacity: 0.8 }}>{tr("Harvest Log setup is now inside the ")}<strong>{tr("Harvest")}</strong>{tr(" tab (only required if you use Harvest).")}</div>
       </div>
 
       <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
-        <button onClick={saveAll} className="primary">
-          Save Setup
-        </button>
-        <button onClick={doClear}>Clear Saved Setup</button>
+        <button onClick={saveAll} className="primary">{tr("Save Setup")}</button>
+        <button onClick={doClear}>{tr("Clear Saved Setup")}</button>
       </div>
     </div>
   );

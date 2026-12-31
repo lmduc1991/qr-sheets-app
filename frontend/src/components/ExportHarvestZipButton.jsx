@@ -1,3 +1,4 @@
+import { translateText as tr } from "../i18n";
 import { useMemo, useState } from "react";
 import JSZip from "jszip";
 import { saveAs } from "file-saver";
@@ -190,30 +191,26 @@ export default function ExportHarvestZipButton() {
   return (
     <div style={{ display: "grid", gap: 8 }}>
       {isNative && (
-        <button onClick={chooseFolder} disabled={isBusy || showConfirm}>
-          Choose Export Folder (pick Downloads for USB)
-        </button>
+        <button onClick={chooseFolder} disabled={isBusy || showConfirm}>{tr("Choose Export Folder (pick Downloads for USB)")}</button>
       )}
 
       {isNative && folder?.id && (
         <div className="alert" style={{ wordBreak: "break-word" }}>
-          <strong>Export folder:</strong> {folder?.name || "Selected folder"}
+          <strong>{tr("Export folder:")}</strong> {folder?.name || tr("Selected folder")}
         </div>
       )}
 
       <button onClick={exportZip} disabled={isBusy || showConfirm}>
-        {isBusy ? "Exporting…" : "Export Harvest Photos (ZIP)"}
+        {isBusy ? tr("Exporting…") : tr("Export Harvest Photos (ZIP)")}
       </button>
 
-      {status && <div className="alert">{status}</div>}
-      {error && <div className="alert alert-error">{error}</div>}
+      {status && <div className="alert">{tr(status)}</div>}
+      {error && <div className="alert alert-error">{tr(error)}</div>}
 
       {savedUri && (
         <div className="alert" style={{ wordBreak: "break-word" }}>
-          <strong>Saved URI:</strong> {savedUri}
-          <div style={{ marginTop: 6, fontSize: 12, opacity: 0.85 }}>
-            USB copy: connect phone → open the folder you selected (Downloads/Documents) → HarvestExports → copy the ZIP.
-          </div>
+          <strong>{tr("Saved URI:")}</strong> {savedUri}
+          <div style={{ marginTop: 6, fontSize: 12, opacity: 0.85 }}>{tr("USB copy: connect phone → open the folder you selected (Downloads/Documents) → HarvestExports → copy the ZIP.")}</div>
         </div>
       )}
 
@@ -244,19 +241,13 @@ export default function ExportHarvestZipButton() {
               border: "1px solid #e6e6e6",
             }}
           >
-            <div style={{ fontWeight: 800, marginBottom: 10 }}>Delete photos now?</div>
+            <div style={{ fontWeight: 800, marginBottom: 10 }}>{tr("Delete photos now?")}</div>
 
-            <div style={{ fontSize: 14, lineHeight: 1.4, marginBottom: 16 }}>
-              Export completed successfully.
-              <br />
-              Do you want to delete <strong>all stored harvest photos</strong> from this device?
-            </div>
+            <div style={{ fontSize: 14, lineHeight: 1.4, marginBottom: 16 }}>{tr("Export completed successfully.")}<br />{tr("Do you want to delete ")}<strong>{tr("all stored harvest photos")}</strong>{tr(" from this device?")}</div>
 
             <div style={{ display: "flex", gap: 10, justifyContent: "flex-end", flexWrap: "wrap" }}>
-              <button onClick={keepForLater}>No, keep for later</button>
-              <button className="primary" onClick={doDelete}>
-                Yes, delete
-              </button>
+              <button onClick={keepForLater}>{tr("No, keep for later")}</button>
+              <button className="primary" onClick={doDelete}>{tr("Yes, delete")}</button>
             </div>
           </div>
         </div>

@@ -1,3 +1,4 @@
+import { translateText as tr } from "../i18n";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { loadSettings, saveSettings, onSettingsChange } from "../store/settingsStore";
 import {
@@ -21,7 +22,7 @@ function extractSpreadsheetId(urlOrId) {
 
 function popup(msg) {
   try {
-    alert(String(msg || ""));
+    alert(tr(String(msg || "")));
   } catch {
     // ignore
   }
@@ -454,11 +455,11 @@ export default function LabelCheckPage() {
     setStep("result");
   };
 
-  if (!settings?.proxyUrl) return <div className="page">Please go to Setup first.</div>;
+  if (!settings?.proxyUrl) return <div className="page">{tr("Please go to Setup first.")}</div>;
 
   return (
     <div className="page">
-      <h2>Label Check</h2>
+      <h2>{tr("Label Check")}</h2>
 
       <div className="card" style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
         <button
@@ -468,20 +469,18 @@ export default function LabelCheckPage() {
             setSetupMsg("");
           }}
         >
-          {setupOpen ? "Close Label Check Settings" : "Label Check Settings"}
+          {setupOpen ? tr("Close Label Check Settings") : tr("Label Check Settings")}
         </button>
       </div>
 
       {(setupOpen || !ready) && (
         <div className="card" style={{ marginTop: 10 }}>
-          <h3>Label Check Setup</h3>
+          <h3>{tr("Label Check Setup")}</h3>
 
-          {setupErr && <div className="alert alert-error">{setupErr}</div>}
-          {setupMsg && <div className="alert alert-ok">{setupMsg}</div>}
+          {setupErr && <div className="alert alert-error">{tr(setupErr)}</div>}
+          {setupMsg && <div className="alert alert-ok">{tr(setupMsg)}</div>}
 
-          <label className="field">
-            Google Sheet link
-            <input
+          <label className="field">{tr("Google Sheet link")}<input
               value={fileUrl}
               onChange={(e) => setFileUrl(e.target.value)}
               placeholder="https://docs.google.com/spreadsheets/d/..."
@@ -490,15 +489,13 @@ export default function LabelCheckPage() {
 
           <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
             <button className="primary" onClick={loadTabs} disabled={tabsLoading || !spreadsheetId}>
-              {tabsLoading ? "Loading Tabs..." : "Load Tabs"}
+              {tabsLoading ? tr("Loading Tabs...") : tr("Load Tabs")}
             </button>
           </div>
 
           <div className="grid" style={{ marginTop: 12 }}>
-            <label className="field">
-              Tab name
-              <select value={sheetName} onChange={(e) => setSheetName(e.target.value)}>
-                <option value="">-- Select tab --</option>
+            <label className="field">{tr("Tab name")}<select value={sheetName} onChange={(e) => setSheetName(e.target.value)}>
+                <option value="">{tr("-- Select tab --")}</option>
                 {tabs.map((t) => (
                   <option key={t} value={t}>
                     {t}
@@ -510,15 +507,13 @@ export default function LabelCheckPage() {
 
           <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 12 }}>
             <button className="primary" onClick={loadColumns} disabled={columnsLoading || !spreadsheetId || !sheetName}>
-              {columnsLoading ? "Loading Columns..." : "Load Columns"}
+              {columnsLoading ? tr("Loading Columns...") : tr("Load Columns")}
             </button>
           </div>
 
           <div className="grid" style={{ marginTop: 12 }}>
-            <label className="field">
-              Column A / First Label column
-              <select value={firstLabelColumn} onChange={(e) => setFirstLabelColumn(e.target.value)}>
-                <option value="">-- Select column --</option>
+            <label className="field">{tr("Column A / First Label column")}<select value={firstLabelColumn} onChange={(e) => setFirstLabelColumn(e.target.value)}>
+                <option value="">{tr("-- Select column --")}</option>
                 {headers.map((h) => (
                   <option key={`first-${h}`} value={h}>
                     {h}
@@ -527,10 +522,8 @@ export default function LabelCheckPage() {
               </select>
             </label>
 
-            <label className="field">
-              Column B / Second Label column
-              <select value={secondLabelColumn} onChange={(e) => setSecondLabelColumn(e.target.value)}>
-                <option value="">-- Select column --</option>
+            <label className="field">{tr("Column B / Second Label column")}<select value={secondLabelColumn} onChange={(e) => setSecondLabelColumn(e.target.value)}>
+                <option value="">{tr("-- Select column --")}</option>
                 {headers.map((h) => (
                   <option key={`second-${h}`} value={h}>
                     {h}
@@ -540,108 +533,84 @@ export default function LabelCheckPage() {
             </label>
           </div>
 
-          <button className="primary" onClick={savePageSetup}>
-            Save Label Check Setup
-          </button>
+          <button className="primary" onClick={savePageSetup}>{tr("Save Label Check Setup")}</button>
 
-          <div style={{ marginTop: 10, fontSize: 13, opacity: 0.8 }}>
-            Existing check: scan Column A then Column B. Check many for one: scan Column B once, then scan many Column A labels.
-          </div>
+          <div style={{ marginTop: 10, fontSize: 13, opacity: 0.8 }}>{tr("Existing check: scan Column A then Column B. Check many for one: scan Column B once, then scan many Column A labels.")}</div>
         </div>
       )}
 
       {(status || error) && (
         <div className="card" style={{ marginTop: 10 }}>
-          {status && <div className="alert">{status}</div>}
-          {error && <div className="alert alert-error">{error}</div>}
+          {status && <div className="alert">{tr(status)}</div>}
+          {error && <div className="alert alert-error">{tr(error)}</div>}
         </div>
       )}
 
       {step === "idle" && (
         <div className="card">
-          <h3>Choose check function</h3>
+          <h3>{tr("Choose check function")}</h3>
           <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
-            <button className={mode === "oneForOne" ? "primary" : ""} onClick={beginOneForOne} disabled={!ready}>
-              Start normal label check
-            </button>
-            <button className={mode === "manyForOne" ? "primary" : ""} onClick={beginManyForOne} disabled={!ready}>
-              Check many for one
-            </button>
+            <button className={mode === "oneForOne" ? "primary" : ""} onClick={beginOneForOne} disabled={!ready}>{tr("Start normal label check")}</button>
+            <button className={mode === "manyForOne" ? "primary" : ""} onClick={beginManyForOne} disabled={!ready}>{tr("Check many for one")}</button>
           </div>
           {!ready && (
-            <div style={{ marginTop: 10, fontSize: 13, opacity: 0.8 }}>
-              Please complete Label Check setup above first.
-            </div>
+            <div style={{ marginTop: 10, fontSize: 13, opacity: 0.8 }}>{tr("Please complete Label Check setup above first.")}</div>
           )}
         </div>
       )}
 
       {step === "scanFirst" && (
         <div className="card">
-          <p>
-            Scan First Label QR / Column A (<strong>{settings?.labelCheckFirstLabelColumn}</strong>)
+          <p>{tr("Scan First Label QR / Column A (")}<strong>{settings?.labelCheckFirstLabelColumn}</strong>)
           </p>
           <div id="label-check-first-reader" />
-          <button style={{ marginTop: 10 }} onClick={resetFlow}>
-            Cancel
-          </button>
+          <button style={{ marginTop: 10 }} onClick={resetFlow}>{tr("Cancel")}</button>
         </div>
       )}
 
       {step === "scanSecond" && (
         <div className="card">
           <div style={{ marginBottom: 10 }}>
-            <strong>First label / Column A:</strong> {firstScanned}
+            <strong>{tr("First label / Column A:")}</strong> {firstScanned}
           </div>
-          <p>
-            Scan Second Label QR / Column B (<strong>{settings?.labelCheckSecondLabelColumn}</strong>)
+          <p>{tr("Scan Second Label QR / Column B (")}<strong>{settings?.labelCheckSecondLabelColumn}</strong>)
           </p>
           <div id="label-check-second-reader" />
-          <button style={{ marginTop: 10 }} onClick={resetFlow}>
-            Cancel
-          </button>
+          <button style={{ marginTop: 10 }} onClick={resetFlow}>{tr("Cancel")}</button>
         </div>
       )}
 
       {step === "scanManyB" && (
         <div className="card">
-          <p>
-            Scan Column B QR one time (<strong>{settings?.labelCheckSecondLabelColumn}</strong>)
+          <p>{tr("Scan Column B QR one time (")}<strong>{settings?.labelCheckSecondLabelColumn}</strong>)
           </p>
           <div id="label-check-many-b-reader" />
-          <button style={{ marginTop: 10 }} onClick={resetFlow}>
-            Cancel
-          </button>
+          <button style={{ marginTop: 10 }} onClick={resetFlow}>{tr("Cancel")}</button>
         </div>
       )}
 
       {step === "scanManyA" && (
         <div className="card">
           <div style={{ marginBottom: 10 }}>
-            <strong>Fixed Column B:</strong> {fixedColumnBValue}
+            <strong>{tr("Fixed Column B:")}</strong> {fixedColumnBValue}
           </div>
-          <p>
-            Scan Column A QR to check (<strong>{settings?.labelCheckFirstLabelColumn}</strong>)
+          <p>{tr("Scan Column A QR to check (")}<strong>{settings?.labelCheckFirstLabelColumn}</strong>)
           </p>
           <div id="label-check-many-a-reader" />
-          <button style={{ marginTop: 10 }} onClick={resetFlow}>
-            Cancel
-          </button>
+          <button style={{ marginTop: 10 }} onClick={resetFlow}>{tr("Cancel")}</button>
         </div>
       )}
 
       {step === "selectSize" && (
         <div className="card">
           <div style={{ marginBottom: 12 }}>
-            <strong>First label / Column A:</strong> {firstScanned}
+            <strong>{tr("First label / Column A:")}</strong> {firstScanned}
           </div>
           <div style={{ marginBottom: 12 }}>
-            <strong>Second label / Column B:</strong> {secondScanned}
+            <strong>{tr("Second label / Column B:")}</strong> {secondScanned}
           </div>
 
-          <label className="field">
-            Choose Size
-            <select value={selectedSize} onChange={(e) => setSelectedSize(e.target.value)}>
+          <label className="field">{tr("Choose Size")}<select value={selectedSize} onChange={(e) => setSelectedSize(e.target.value)}>
               {uniqueSizes(selectionRows).map((size) => (
                 <option key={size} value={size}>
                   {size}
@@ -651,10 +620,8 @@ export default function LabelCheckPage() {
           </label>
 
           <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 12 }}>
-            <button className="primary" onClick={confirmSelection}>
-              Open Record
-            </button>
-            <button onClick={resetFlow}>Cancel</button>
+            <button className="primary" onClick={confirmSelection}>{tr("Open Record")}</button>
+            <button onClick={resetFlow}>{tr("Cancel")}</button>
           </div>
         </div>
       )}
@@ -663,26 +630,24 @@ export default function LabelCheckPage() {
         <div className="card">
           <div style={{ display: "grid", gap: 8, marginBottom: 12 }}>
             <div>
-              <strong>First label / Column A:</strong> {firstScanned}
+              <strong>{tr("First label / Column A:")}</strong> {firstScanned}
             </div>
             <div>
-              <strong>Second label / Column B:</strong> {secondScanned}
+              <strong>{tr("Second label / Column B:")}</strong> {secondScanned}
             </div>
             {matchedRowIndex ? (
               <div>
-                <strong>Matched row:</strong> {matchedRowIndex}
+                <strong>{tr("Matched row:")}</strong> {matchedRowIndex}
               </div>
             ) : null}
           </div>
 
-          <h3>Matched record</h3>
+          <h3>{tr("Matched record")}</h3>
           <PrettyDetails record={matchedRecord} preferredOrder={headers} />
 
           <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 12 }}>
-            <button className="primary" onClick={beginOneForOne}>
-              Scan another
-            </button>
-            <button onClick={resetFlow}>Done</button>
+            <button className="primary" onClick={beginOneForOne}>{tr("Scan another")}</button>
+            <button onClick={resetFlow}>{tr("Done")}</button>
           </div>
         </div>
       )}
@@ -691,33 +656,31 @@ export default function LabelCheckPage() {
         <div className="card">
           <div style={{ display: "grid", gap: 8, marginBottom: 12 }}>
             <div>
-              <strong>Fixed Column B:</strong> {fixedColumnBValue}
+              <strong>{tr("Fixed Column B:")}</strong> {fixedColumnBValue}
             </div>
             <div>
-              <strong>Last Column A:</strong> {lastColumnAValue || ""}
+              <strong>{tr("Last Column A:")}</strong> {lastColumnAValue || ""}
             </div>
             {matchedRowIndex ? (
               <div>
-                <strong>Matched row:</strong> {matchedRowIndex}
+                <strong>{tr("Matched row:")}</strong> {matchedRowIndex}
               </div>
             ) : null}
           </div>
 
           {matchedRecord ? (
             <>
-              <h3>Matched record</h3>
+              <h3>{tr("Matched record")}</h3>
               <PrettyDetails record={matchedRecord} preferredOrder={headers} />
             </>
           ) : (
-            <div className="alert alert-error">No matched record for the last Column A scan.</div>
+            <div className="alert alert-error">{tr("No matched record for the last Column A scan.")}</div>
           )}
 
           <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 12 }}>
-            <button className="primary" onClick={() => scanNextColumnA()}>
-              Scan next Column A
-            </button>
-            <button onClick={beginManyForOne}>Change Column B</button>
-            <button onClick={resetFlow}>Done</button>
+            <button className="primary" onClick={() => scanNextColumnA()}>{tr("Scan next Column A")}</button>
+            <button onClick={beginManyForOne}>{tr("Change Column B")}</button>
+            <button onClick={resetFlow}>{tr("Done")}</button>
           </div>
         </div>
       )}

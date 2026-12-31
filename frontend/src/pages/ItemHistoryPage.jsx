@@ -1,3 +1,4 @@
+import { translateText as tr } from "../i18n";
 // src/pages/ItemHistoryPage.jsx
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
@@ -55,14 +56,14 @@ export default function ItemHistoryPage() {
   if (loading)
     return (
       <div className="page history-page">
-        <p>Loading history…</p>
+        <p>{tr("Loading history…")}</p>
       </div>
     );
 
   if (error)
     return (
       <div className="page history-page">
-        <p style={{ color: "red" }}>{error}</p>
+        <p style={{ color: "red" }}>{tr(error)}</p>
       </div>
     );
 
@@ -81,12 +82,10 @@ export default function ItemHistoryPage() {
         <button
           onClick={() => navigate("/items")}
           style={btnGray}
-          title="Back to items"
-        >
-          ← Back
-        </button>
+          title={tr("Back to items")}
+        >{tr("← Back")}</button>
 
-        <h2 style={{ margin: 0 }}>History: {itemId}</h2>
+        <h2 style={{ margin: 0 }}>{tr("History: ")}{itemId}</h2>
       </div>
 
       {/* Filters */}
@@ -103,17 +102,16 @@ export default function ItemHistoryPage() {
           background: "#fafafa",
         }}
       >
-        <label style={{ fontSize: "0.9rem" }}>
-          Action:{" "}
+        <label style={{ fontSize: "0.9rem" }}>{tr("Action:")}{" "}
           <select
             value={actionFilter}
             onChange={(e) => setActionFilter(e.target.value)}
             style={selectStyle}
           >
-            <option value="ALL">All</option>
-            <option value="CREATE">CREATE</option>
-            <option value="UPDATE">UPDATE</option>
-            <option value="DELETE">DELETE</option>
+            <option value="ALL">{tr("All")}</option>
+            <option value="CREATE">{tr("CREATE")}</option>
+            <option value="UPDATE">{tr("UPDATE")}</option>
+            <option value="DELETE">{tr("DELETE")}</option>
           </select>
         </label>
 
@@ -123,16 +121,13 @@ export default function ItemHistoryPage() {
             checked={showSystem}
             onChange={(e) => setShowSystem(e.target.checked)}
             style={{ marginRight: 6 }}
-          />
-          Show system changes
-        </label>
+          />{tr("Show system changes")}</label>
 
-        <div style={{ marginLeft: "auto", fontSize: "0.9rem" }}>
-          Total events: <strong>{filteredRows.length}</strong>
+        <div style={{ marginLeft: "auto", fontSize: "0.9rem" }}>{tr("Total events: ")}<strong>{filteredRows.length}</strong>
         </div>
       </div>
 
-      {filteredRows.length === 0 && <p>No history yet.</p>}
+      {filteredRows.length === 0 && <p>{tr("No history yet.")}</p>}
 
       {/* Timeline cards */}
       {filteredRows.map((r) => {
@@ -151,21 +146,17 @@ export default function ItemHistoryPage() {
               </div>
 
               {r.is_system && (
-                <span style={{ fontSize: "0.8rem", color: "#666" }}>
-                  (system)
-                </span>
+                <span style={{ fontSize: "0.8rem", color: "#666" }}>{tr("(system)")}</span>
               )}
             </div>
 
-            <div style={{ fontSize: "0.9rem", color: "#555", marginTop: 4 }}>
-              Actor: <strong>{r.actor || "unknown"}</strong>
+            <div style={{ fontSize: "0.9rem", color: "#555", marginTop: 4 }}>{tr("Actor: ")}<strong>{r.actor || tr("unknown")}</strong>
             </div>
 
             {/* Pretty diff */}
             {diffEntries.length > 0 ? (
               <details style={{ marginTop: 8 }}>
-                <summary style={{ cursor: "pointer", fontWeight: 600 }}>
-                  View changes ({diffEntries.length})
+                <summary style={{ cursor: "pointer", fontWeight: 600 }}>{tr("View changes (")}{diffEntries.length})
                 </summary>
 
                 <div style={{ marginTop: 8 }}>
@@ -188,9 +179,7 @@ export default function ItemHistoryPage() {
             ) : (
               <div
                 style={{ fontSize: "0.9rem", marginTop: 6, color: "#666" }}
-              >
-                No field-level diff recorded.
-              </div>
+              >{tr("No field-level diff recorded.")}</div>
             )}
           </div>
         );

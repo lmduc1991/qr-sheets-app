@@ -1,3 +1,4 @@
+import { translateText as tr } from "../i18n";
 import { useEffect, useRef, useState } from "react";
 import { getMappedReportTabs, getMappedReportSchema, lookupMappedReport, saveMappedReport, saveMappedStorage } from "../api/sheetsApi";
 import { loadSettings, saveSettings } from "../store/settingsStore";
@@ -83,47 +84,45 @@ function MappingEditor({profile, mode, current, onSave, onCancel}) {
       mapping[f.id]={column:c.column,header:c.header};
     }
     const missing=reportRequiredFields(profile,mode).filter(k=>!mapping[k]);
-    if(missing.length) return setError("Required mapping missing: "+missing.map(k=>def.fields.find(f=>f.id===k)?.label||k).join(", "));
+    if(missing.length) return setError("Required mapping missing: "+missing.map(k=>tr(def.fields.find(f=>f.id===k)?.label||k)).join(", "));
     const useShared=isStorageProfile(profile)||shared;
     const config={url,spreadsheetId:id,sheetName,sheetId:schema.sheetId,headerRow:Number(headerRow),mapping,shared:useShared};
     setProfile(profile,mode,config,useShared);onSave(config);
   }
   return <section className="card mapped-editor">
-    <h3>Report setup · {def.label}</h3>
-    <p>Choose an existing report. Only mapped input cells will be written. A formula in a mapped input column is protected at save time.</p>
-    {error&&<div role="alert" className="alert alert-error">{error}</div>}
-    <label className="field">Google Sheets report link
-      <input value={url} onChange={e=>{setUrl(e.target.value);setTabs([]);setTabsId("");setSchema(null);setSheetName("");}} disabled={busy} placeholder="https://docs.google.com/spreadsheets/d/..." />
+    <h3>{tr("Report setup · ")}{tr(def.label)}</h3>
+    <p>{tr("Choose an existing report. Only mapped input cells will be written. A formula in a mapped input column is protected at save time.")}</p>
+    {error&&<div role="alert" className="alert alert-error">{tr(error)}</div>}
+    <label className="field">{tr("Google Sheets report link")}<input value={url} onChange={e=>{setUrl(e.target.value);setTabs([]);setTabsId("");setSchema(null);setSheetName("");}} disabled={busy} placeholder="https://docs.google.com/spreadsheets/d/..." />
     </label>
-    <button className="primary" onClick={loadTabs} disabled={busy||!id}>Load Tabs</button>
+    <button className="primary" onClick={loadTabs} disabled={busy||!id}>{tr("Load Tabs")}</button>
     {tabsId===id&&tabs.length>0&&<>
-      <label className="field">Report tab<select value={sheetName} onChange={e=>{setSheetName(e.target.value);setSchema(null);}} disabled={busy}>{tabs.map(t=><option key={t}>{t}</option>)}</select></label>
-      <label className="field">Header row (0 = no header)<input type="number" min="0" step="1" value={headerRow} onChange={e=>{setHeaderRow(e.target.value);setSchema(null);}} disabled={busy}/></label>
-      <button className="primary" onClick={loadHeaders} disabled={busy||!validHeader||!sheetName}>Load Headers / Columns</button>
+      <label className="field">{tr("Report tab")}<select value={sheetName} onChange={e=>{setSheetName(e.target.value);setSchema(null);}} disabled={busy}>{tabs.map(t=><option key={t}>{t}</option>)}</select></label>
+      <label className="field">{tr("Header row (0 = no header)")}<input type="number" min="0" step="1" value={headerRow} onChange={e=>{setHeaderRow(e.target.value);setSchema(null);}} disabled={busy}/></label>
+      <button className="primary" onClick={loadHeaders} disabled={busy||!validHeader||!sheetName}>{tr("Load Headers / Columns")}</button>
     </>}
-    {busy&&<p role="status">Loading report structure…</p>}
+    {busy&&<p role="status">{tr("Loading report structure…")}</p>}
     {schema&&<>
-      <p>Map values by header name. Column letters help identify the current physical location. Unmapped fields are untouched.</p>
+      <p>{tr("Map values by header name. Column letters help identify the current physical location. Unmapped fields are untouched.")}</p>
       <div className="mapped-mapping">
         {def.fields.map(f=><label className="mapped-map-line" key={f.id}>
-          <span>{f.label}{reportRequiredFields(profile,mode).includes(f.id)?" *":""}{f.type==="read"?" (read only)":""}</span>
-          <select aria-label={"Map "+f.label} value={selected[f.id]||""} onChange={e=>setSelected(x=>({...x,[f.id]:e.target.value}))}>
-            <option value="">Do not map</option>
-            {schema.columns.map(c=><option value={String(c.column)} key={c.column}>{c.header||"Column "+c.letter} ({c.letter}){c.formulaSample?" · formula detected":""}</option>)}
+          <span>{tr(f.label)}{reportRequiredFields(profile,mode).includes(f.id)?" *":""}{f.type==="read"?tr(" (read only)"):""}</span>
+          <select aria-label={tr("Map ")+tr(f.label)} value={selected[f.id]||""} onChange={e=>setSelected(x=>({...x,[f.id]:e.target.value}))}>
+            <option value="">{tr("Do not map")}</option>
+            {schema.columns.map(c=><option value={String(c.column)} key={c.column}>{c.header||tr("Column ")+c.letter} ({c.letter}){c.formulaSample?tr(" · formula detected"):""}</option>)}
           </select>
         </label>)}
       </div>
       {!isStorageProfile(profile)&&<label className="mapped-checkbox">
-        <input type="checkbox" checked={shared} onChange={e=>setShared(e.target.checked)}/> Use this same mapping for all modes in {def.label} (replaces any mode-specific mappings)
-      </label>}
-      <button className="primary" onClick={save}>Save Mapping</button>
+        <input type="checkbox" checked={shared} onChange={e=>setShared(e.target.checked)}/>{tr(" Use this same mapping for all modes in ")}{tr(def.label)}{tr(" (replaces any mode-specific mappings)")}</label>}
+      <button className="primary" onClick={save}>{tr("Save Mapping")}</button>
     </>}
-    {current&&<button onClick={onCancel} disabled={busy}>Cancel</button>}
+    {current&&<button onClick={onCancel} disabled={busy}>{tr("Cancel")}</button>}
   </section>;
 }
 
 function ReadRecord({row}) {
-  return row?<div className="card mapped-record"><h3>Report row {row.rowIndex}</h3>
+  return row?<div className="card mapped-record"><h3>{tr("Report row ")}{row.rowIndex}</h3>
     <div className="mapped-details">{row.record.map(c=><div key={c.column}><strong>{c.header} ({c.column})</strong><span>{c.value}</span></div>)}</div>
   </div>:null;
 }
@@ -207,7 +206,7 @@ function ScanningProfile({profile,onBusyChange}) {
       else setStatus(mode==="OUT"?"No membership found. OUT cannot be completed.":"New membership. Confirm IN to create a report row.");
     });
     if(missingProcessing&&mounted.current) {
-      window.alert("QR not found in the processing report. Scan another label.");
+      window.alert(tr("QR not found in the processing report. Scan another label."));
       reset(false);
       return {field:"qr",keys:{}};
     }
@@ -219,7 +218,7 @@ function ScanningProfile({profile,onBusyChange}) {
       if(!sameQR(v,scanKeys.qr)) {
         setConfirmation("");
         setError("");setStatus("Scan the matching confirmation label.");
-        window.alert("Confirmation label does not match. Scan the corresponding label again.");
+        window.alert(tr("Confirmation label does not match. Scan the corresponding label again."));
         return {field:"confirmation",keys:scanKeys};
       } else {setConfirmation(v);setError("");setStatus("Confirmation label matched.");return lookup(scanKeys,v);}
     }
@@ -270,7 +269,7 @@ function ScanningProfile({profile,onBusyChange}) {
     if(savingHarvest) {
       const effective=f=>locked.includes(f)?row?.mapped?.[f]:form[f];
       const message=harvestShootError(form.shootCount===""?row?.mapped?.shootCount:effective("shootCount"),effective("shoot1"),effective("shoot2"));
-      if(message) {window.alert(message);setError(message);return;}
+      if(message) {window.alert(tr(message));setError(message);return;}
     }
     await run(async()=>{
       const values={};
@@ -294,55 +293,55 @@ function ScanningProfile({profile,onBusyChange}) {
   function scannerField(field,label) {
     const done=field==="confirmation"?confirmation:keys[field];
     return <div className="mapped-scan-field" key={field}>
-      <strong>{label}</strong>{done?<span className="mapped-chip">{done}</span>:<>
-        <button className="primary" onClick={()=>openScan(field)} disabled={busy||!!scanning}>Start Scan</button>
-        <div className="mapped-manual"><input aria-label={"Manual "+label} value={manual[field]||""} onChange={e=>setManual(x=>({...x,[field]:e.target.value}))} disabled={busy||!!scanning} placeholder="Or enter QR text"/>
-        <button onClick={()=>accept(field,manual[field])} disabled={busy||!!scanning||!String(manual[field]||"").trim()}>Use value</button></div>
+      <strong>{tr(label)}</strong>{done?<span className="mapped-chip">{done}</span>:<>
+        <button className="primary" onClick={()=>openScan(field)} disabled={busy||!!scanning}>{tr("Start Scan")}</button>
+        <div className="mapped-manual"><input aria-label={tr("Manual ")+tr(label)} value={manual[field]||""} onChange={e=>setManual(x=>({...x,[field]:e.target.value}))} disabled={busy||!!scanning} placeholder={tr("Or enter QR text")}/>
+        <button onClick={()=>accept(field,manual[field])} disabled={busy||!!scanning||!String(manual[field]||"").trim()}>{tr("Use value")}</button></div>
       </>}
     </div>;
   }
   return <>
     <div className="card mapped-toolbar">
-      <label className="field">Operation<select value={mode} onChange={e=>switchMode(e.target.value)} disabled={busy||!!scanning}>{def.modes.map(m=><option key={m.id} value={m.id}>{m.label}</option>)}</select></label>
-      <button onClick={()=>{reset();setEditing(true);}} disabled={busy||!!scanning}>Report Settings</button>
-      {!editing&&config&&<span>{config.sheetName} · {config.headerRow?"Header row "+config.headerRow:"No header"}</span>}
+      <label className="field">{tr("Operation")}<select value={mode} onChange={e=>switchMode(e.target.value)} disabled={busy||!!scanning}>{def.modes.map(m=><option key={m.id} value={m.id}>{tr(m.label)}</option>)}</select></label>
+      <button onClick={()=>{reset();setEditing(true);}} disabled={busy||!!scanning}>{tr("Report Settings")}</button>
+      {!editing&&config&&<span>{config.sheetName} · {config.headerRow?tr("Header row ")+config.headerRow:tr("No header")}</span>}
       {profile==="harvest"&&<ExportHarvestZipButton/>}
     </div>
     {editing&&<MappingEditor key={mode} profile={profile} mode={mode} current={config} onSave={c=>{reset();setConfig(c);setEditing(false);setStatus("Report mapping saved.");}} onCancel={()=>setEditing(false)}/>}
-    {!editing&&missing.length>0&&<div role="alert" className="alert alert-error">Missing required mappings: {missing.map(k=>def.fields.find(f=>f.id===k)?.label||k).join(", ")}. Open Report Settings.</div>}
+    {!editing&&missing.length>0&&<div role="alert" className="alert alert-error">{tr("Missing required mappings: ")}{missing.map(k=>tr(def.fields.find(f=>f.id===k)?.label||k)).join(", ")}{tr(". Open Report Settings.")}</div>}
     {!editing&&config&&!missing.length&&<>
       <div className="card">
-        <h3>{def.modes.find(m=>m.id===mode).label}</h3>
-        {profile==="graft"&&mode==="packing"&&<label className="field">First QR type (used only for a newly created row)<select value={firstLabelType} onChange={e=>setFirstLabelType(e.target.value)} disabled={!!keys.firstLabel||busy||!!scanning}><option value="scion">Scion</option><option value="rootstock">Rootstock</option></select></label>}
+        <h3>{tr(def.modes.find(m=>m.id===mode).label)}</h3>
+        {profile==="graft"&&mode==="packing"&&<label className="field">{tr("First QR type (used only for a newly created row)")}<select value={firstLabelType} onChange={e=>setFirstLabelType(e.target.value)} disabled={!!keys.firstLabel||busy||!!scanning}><option value="scion">{tr("Scion")}</option><option value="rootstock">{tr("Rootstock")}</option></select></label>}
         {scanFields.map((f,i)=>scanFields.slice(0,i).every(x=>keys[x.id])?scannerField(f.id,f.label):null)}
         {harvestFlow&&keys.qr&&scannerField("confirmation","Confirmation QR (same label)")}
-        {scanning&&<button onClick={stopScan}>Cancel Scan</button>}
+        {scanning&&<button onClick={stopScan}>{tr("Cancel Scan")}</button>}
         <div id={hostId} className="mapped-reader" style={{display:scanning?"block":"none"}}/>
-        {!loaded&&!scanning&&!busy&&scanFields.every(f=>keys[f.id])&&(!harvestFlow||sameQR(confirmation,keys.qr))&&<button onClick={()=>lookup(keys)}>Retry lookup</button>}
-        <button onClick={()=>reset(false)} disabled={busy}>Reset / New scan</button>
-        {keepFirst&&loaded&&!finished&&<button onClick={()=>reset(true)} disabled={busy||!!scanning}>{storage?"Skip child":"Next label A"}</button>}
+        {!loaded&&!scanning&&!busy&&scanFields.every(f=>keys[f.id])&&(!harvestFlow||sameQR(confirmation,keys.qr))&&<button onClick={()=>lookup(keys)}>{tr("Retry lookup")}</button>}
+        <button onClick={()=>reset(false)} disabled={busy}>{tr("Reset / New scan")}</button>
+        {keepFirst&&loaded&&!finished&&<button onClick={()=>reset(true)} disabled={busy||!!scanning}>{storage?tr("Skip child"):tr("Next label A")}</button>}
       </div>
       {rows.length>1&&<div className="card">
-        <h3>Choose matching row</h3>
-        {rows.map(r=><button className={row?.rowIndex===r.rowIndex?"primary":""} key={r.rowIndex} onClick={()=>{fillForm(r);setFinished(false);}} disabled={busy||!!scanning}>Row {r.rowIndex}{r.mapped.size?" · "+r.mapped.size:""}{r.mapped.number?" · No. "+r.mapped.number:""}</button>)}
+        <h3>{tr("Choose matching row")}</h3>
+        {rows.map(r=><button className={row?.rowIndex===r.rowIndex?"primary":""} key={r.rowIndex} onClick={()=>{fillForm(r);setFinished(false);}} disabled={busy||!!scanning}>{tr("Row ")}{r.rowIndex}{r.mapped.size?" · "+r.mapped.size:""}{r.mapped.number?tr(" · No. ")+r.mapped.number:""}</button>)}
       </div>}
       <ReadRecord row={row}/>
       {loaded&&(!finished||harvestFlow)&&(row||storage&&mode==="IN"&&rows.length===0)&&profile!=="label"&&<div className="card">
-        <h3>{harvestFlow?(mode==="harvest"?"Harvest Form":"Processing Form"):storage?"Confirm "+mode:"Enter mapped values"}</h3>
-        {harvestFlow&&formMode==="view"&&<p>Saved information. Press Edit to make changes.</p>}
-        {profile==="harvest"&&mode==="harvest"&&row&&formMode!=="view"&&<><h4>Harvest photos</h4><HarvestCapture itemId={row.mapped.qr||keys.qr}/></>}
-        {formFields.map(f=>f.id==="photoCount"?<p key={f.id}>Photo count is taken from the photos captured for this QR.</p>:<label className="field" key={f.id}>{f.label}{locked.includes(f.id)?" (formula protected)":""}
-          <input type={f.type==="number"?"number":"text"} min={f.type==="number"?0:undefined} step="any" value={harvestFlow&&formMode==="view"?String(row?.mapped?.[f.id]??""):(form[f.id]??"")} onChange={e=>setForm(x=>({...x,[f.id]:e.target.value}))} disabled={busy||locked.includes(f.id)||(harvestFlow&&formMode==="view")} placeholder={f.type==="date"?"YYYY-MM-DD":f.id==="note"?"Append note":""}/>
+        <h3>{harvestFlow?(mode==="harvest"?tr("Harvest Form"):tr("Processing Form")):storage?tr("Confirm ")+mode:tr("Enter mapped values")}</h3>
+        {harvestFlow&&formMode==="view"&&<p>{tr("Saved information. Press Edit to make changes.")}</p>}
+        {profile==="harvest"&&mode==="harvest"&&row&&formMode!=="view"&&<><h4>{tr("Harvest photos")}</h4><HarvestCapture itemId={row.mapped.qr||keys.qr}/></>}
+        {formFields.map(f=>f.id==="photoCount"?<p key={f.id}>{tr("Photo count is taken from the photos captured for this QR.")}</p>:<label className="field" key={f.id}>{tr(f.label)}{locked.includes(f.id)?tr(" (formula protected)"):""}
+          <input type={f.type==="number"?"number":"text"} min={f.type==="number"?0:undefined} step="any" value={harvestFlow&&formMode==="view"?String(row?.mapped?.[f.id]??""):(form[f.id]??"")} onChange={e=>setForm(x=>({...x,[f.id]:e.target.value}))} disabled={busy||locked.includes(f.id)||(harvestFlow&&formMode==="view")} placeholder={f.type==="date"?"YYYY-MM-DD":f.id==="note"?tr("Append note"):""}/>
         </label>)}
-        {harvestFlow&&<button className="primary" style={formMode==="create"?{filter:"blur(0.4px)"}:undefined} disabled={formMode!=="view"||busy||!!scanning} onClick={()=>{fillForm(row);setFormMode("edit");setFinished(false);setStatus("");}}>Edit</button>}
-        {(!harvestFlow||formMode!=="view")&&<button className="primary" onClick={save} disabled={busy||!!scanning||(requiresConfirmation(profile,mode)&&!sameQR(confirmation,keys.qr))}>{busy?"Saving…":storage?"Save "+mode:"Save mapped values"}</button>}
-        {harvestFlow&&formMode==="edit"&&<button onClick={()=>{fillForm(row);setFormMode("view");setError("");setStatus("");}}>Cancel edit</button>}
-        {harvestFlow&&formMode==="view"&&!finished&&<button className="primary" onClick={()=>reset(false)}>Scan next</button>}
+        {harvestFlow&&<button className="primary" style={formMode==="create"?{filter:"blur(0.4px)"}:undefined} disabled={formMode!=="view"||busy||!!scanning} onClick={()=>{fillForm(row);setFormMode("edit");setFinished(false);setStatus("");}}>{tr("Edit")}</button>}
+        {(!harvestFlow||formMode!=="view")&&<button className="primary" onClick={save} disabled={busy||!!scanning||(requiresConfirmation(profile,mode)&&!sameQR(confirmation,keys.qr))}>{busy?tr("Saving…"):storage?tr("Save ")+mode:tr("Save mapped values")}</button>}
+        {harvestFlow&&formMode==="edit"&&<button onClick={()=>{fillForm(row);setFormMode("view");setError("");setStatus("");}}>{tr("Cancel edit")}</button>}
+        {harvestFlow&&formMode==="view"&&!finished&&<button className="primary" onClick={()=>reset(false)}>{tr("Scan next")}</button>}
       </div>}
-      {finished&&<button className="primary" onClick={()=>reset(keepFirst)}>Scan next</button>}
+      {finished&&<button className="primary" onClick={()=>reset(keepFirst)}>{tr("Scan next")}</button>}
     </>}
-    {error&&<div role="alert" className="alert alert-error">{error}</div>}
-    {status&&<div role="status" className="alert alert-ok">{status}</div>}
+    {error&&<div role="alert" className="alert alert-error">{tr(error)}</div>}
+    {status&&<div role="status" className="alert alert-ok">{tr(status)}</div>}
   </>;
 }
 
@@ -356,13 +355,13 @@ export default function MappedReport({group,children}) {
     setMapped(v);
   }
   return <>
-    <div className="mapped-mode-bar" aria-label="Scanning workflow">
-      <button className={!mapped?"primary":""} onClick={()=>toggle(false)} disabled={operationBusy}>Existing workflow</button>
-      <button className={mapped?"primary":""} onClick={()=>toggle(true)} disabled={operationBusy}>Custom Report</button>
+    <div className="mapped-mode-bar" aria-label={tr("Scanning workflow")}>
+      <button className={!mapped?"primary":""} onClick={()=>toggle(false)} disabled={operationBusy}>{tr("Existing workflow")}</button>
+      <button className={mapped?"primary":""} onClick={()=>toggle(true)} disabled={operationBusy}>{tr("Custom Report")}</button>
     </div>
     {!mapped?children:<div className="page mapped-report">
-      {profiles.length>1&&<div className="card"><label className="field">Report operation<select value={profile} onChange={e=>setProfileId(e.target.value)} disabled={operationBusy}>{profiles.map(p=><option key={p} value={p}>{REPORT_PROFILES[p].label}</option>)}</select></label></div>}
-      <h2>{REPORT_PROFILES[profile].label}</h2>
+      {profiles.length>1&&<div className="card"><label className="field">{tr("Report operation")}<select value={profile} onChange={e=>setProfileId(e.target.value)} disabled={operationBusy}>{profiles.map(p=><option key={p} value={p}>{tr(REPORT_PROFILES[p].label)}</option>)}</select></label></div>}
+      <h2>{tr(REPORT_PROFILES[profile].label)}</h2>
       {isStorageProfile(profile)
         ? <MappedStorageReport key={profile} profile={profile} onBusyChange={setOperationBusy} MappingEditor={MappingEditor} getProfile={getProfile}/>
         : group==="packing"

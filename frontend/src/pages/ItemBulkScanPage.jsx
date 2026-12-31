@@ -1,3 +1,4 @@
+import { translateText as tr } from "../i18n";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { loadSettings } from "../store/settingsStore";
 import { getHeaders, bulkUpdate } from "../api/sheetsApi";
@@ -108,28 +109,23 @@ export default function ItemBulkScanPage() {
     return () => stopScanner();
   }, []);
 
-  if (!settings?.proxyUrl) return <div>Please go to Setup first.</div>;
+  if (!settings?.proxyUrl) return <div>{tr("Please go to Setup first.")}</div>;
 
   return (
     <div className="card">
-      <h3>Bulk Scan</h3>
+      <h3>{tr("Bulk Scan")}</h3>
 
-      {status && <div className="alert">{status}</div>}
-      {error && <div className="alert alert-error">{error}</div>}
+      {status && <div className="alert">{tr(status)}</div>}
+      {error && <div className="alert alert-error">{tr(error)}</div>}
 
-      <p>
-        Scan many QR codes. Keys scanned: <strong>{keys.length}</strong>
+      <p>{tr("Scan many QR codes. Keys scanned: ")}<strong>{keys.length}</strong>
       </p>
 
       <div style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "center" }}>
         {!isScanning ? (
-          <button className="primary" onClick={startScanner} disabled={isSaving}>
-            Start Scanning
-          </button>
+          <button className="primary" onClick={startScanner} disabled={isSaving}>{tr("Start Scanning")}</button>
         ) : (
-          <button style={{ marginTop: 10 }} onClick={stopScanner} disabled={isSaving}>
-            Stop
-          </button>
+          <button style={{ marginTop: 10 }} onClick={stopScanner} disabled={isSaving}>{tr("Stop")}</button>
         )}
       </div>
 
@@ -139,7 +135,7 @@ export default function ItemBulkScanPage() {
 
       <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 12 }}>
         <button className="primary" onClick={() => setEditing((v) => !v)} disabled={isSaving}>
-          {editing ? "Cancel Edit" : "Edit"}
+          {editing ? tr("Cancel Edit") : tr("Edit")}
         </button>
         <button
           onClick={() => {
@@ -148,9 +144,7 @@ export default function ItemBulkScanPage() {
             setStatus("Cleared scanned keys.");
           }}
           disabled={isSaving}
-        >
-          Clear Scans
-        </button>
+        >{tr("Clear Scans")}</button>
 
         {keys.length > 0 && (
           <button
@@ -163,15 +157,13 @@ export default function ItemBulkScanPage() {
               }
             }}
             disabled={isSaving}
-          >
-            Copy All
-          </button>
+          >{tr("Copy All")}</button>
         )}
       </div>
 
       {keys.length > 0 && (
         <div style={{ marginTop: 12 }}>
-          <div style={{ fontWeight: 800, marginBottom: 8 }}>Scanned Items</div>
+          <div style={{ fontWeight: 800, marginBottom: 8 }}>{tr("Scanned Items")}</div>
           <div
             style={{
               maxHeight: 220,
@@ -199,9 +191,7 @@ export default function ItemBulkScanPage() {
                 }}
               >
                 <span style={{ fontWeight: 700 }}>{k}</span>
-                <button onClick={() => removeKey(k)} style={{ padding: "2px 8px" }} disabled={isSaving}>
-                  Remove
-                </button>
+                <button onClick={() => removeKey(k)} style={{ padding: "2px 8px" }} disabled={isSaving}>{tr("Remove")}</button>
               </div>
             ))}
           </div>
@@ -210,7 +200,7 @@ export default function ItemBulkScanPage() {
 
       {editing && (
         <>
-          <p style={{ marginTop: 12 }}>Fill only fields you want to update. Blank fields keep existing values.</p>
+          <p style={{ marginTop: 12 }}>{tr("Fill only fields you want to update. Blank fields keep existing values.")}</p>
 
           <div className="grid">
             {headers
@@ -221,7 +211,7 @@ export default function ItemBulkScanPage() {
                   <input
                     value={form[h] ?? ""}
                     onChange={(e) => setForm((prev) => ({ ...prev, [h]: e.target.value }))}
-                    placeholder="leave blank to keep existing"
+                    placeholder={tr("leave blank to keep existing")}
                     disabled={isSaving}
                   />
                 </label>
@@ -229,7 +219,7 @@ export default function ItemBulkScanPage() {
           </div>
 
           <button className="primary" onClick={doBulkUpdate} disabled={isSaving}>
-            {isSaving ? "Saving..." : "Save Bulk Update"}
+            {isSaving ? tr("Saving...") : tr("Save Bulk Update")}
           </button>
         </>
       )}

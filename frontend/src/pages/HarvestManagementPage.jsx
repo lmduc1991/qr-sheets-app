@@ -1,3 +1,4 @@
+import { translateText as tr } from "../i18n";
 import { useEffect, useRef, useState } from "react";
 import { loadSettings, saveSettings, onSettingsChange } from "../store/settingsStore";
 import { getItemAndHarvestByKey, appendHarvestLog, updateHarvestLogByRow } from "../api/sheetsApi";
@@ -294,7 +295,7 @@ export default function HarvestManagementPage() {
           setStep(nextStep);
           return;
         }
-        alert("QR not match, please scan another");
+        alert(tr("QR not match, please scan another"));
         await verifyLabel(domId, nextStep);
       });
     } catch (e) {
@@ -327,7 +328,7 @@ export default function HarvestManagementPage() {
     setError("");
     const message=harvestShootError(harvestForm.numberOfShoot,harvestForm.shoot1Length,harvestForm.shoot2Length);
     if(message) {
-      window.alert(message);
+      window.alert(tr(message));
       setStatus("");
       setError(message);
       return;
@@ -401,11 +402,11 @@ export default function HarvestManagementPage() {
     }
   };
 
-  if (!settings?.proxyUrl) return <div className="page">Please go to Setup first.</div>;
+  if (!settings?.proxyUrl) return <div className="page">{tr("Please go to Setup first.")}</div>;
 
   return (
     <div className="page">
-      <h2>Harvest Management</h2>
+      <h2>{tr("Harvest Management")}</h2>
 
       <div className="card" style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
         <ExportHarvestZipButton />
@@ -416,61 +417,52 @@ export default function HarvestManagementPage() {
             setSetupMsg("");
           }}
         >
-          {setupOpen ? "Close Harvest Settings" : "Harvest Settings"}
+          {setupOpen ? tr("Close Harvest Settings") : tr("Harvest Settings")}
         </button>
       </div>
 
       {(setupOpen || !harvestReady) && (
         <div className="card" style={{ marginTop: 10 }}>
-          <h3>Harvest Log Sheet Setup</h3>
-          {setupErr && <div className="alert alert-error">{setupErr}</div>}
-          {setupMsg && <div className="alert alert-ok">{setupMsg}</div>}
+          <h3>{tr("Harvest Log Sheet Setup")}</h3>
+          {setupErr && <div className="alert alert-error">{tr(setupErr)}</div>}
+          {setupMsg && <div className="alert alert-ok">{tr(setupMsg)}</div>}
 
-          <label className="field">
-            Google Sheet link
-            <input
+          <label className="field">{tr("Google Sheet link")}<input
               value={harvestUrl}
               onChange={(e) => setHarvestUrl(e.target.value)}
               placeholder="https://docs.google.com/spreadsheets/d/..."
             />
           </label>
 
-          <label className="field">
-            Tab name
-            <input value={harvestSheetName} onChange={(e) => setHarvestSheetName(e.target.value)} />
+          <label className="field">{tr("Tab name")}<input value={harvestSheetName} onChange={(e) => setHarvestSheetName(e.target.value)} />
           </label>
 
           <button className="primary" onClick={saveHarvestSetup} disabled={setupSaving}>
-            {setupSaving ? "Saving..." : "Save Harvest Setup"}
+            {setupSaving ? tr("Saving...") : tr("Save Harvest Setup")}
           </button>
         </div>
       )}
 
       {(status || error) && (
         <div className="card" style={{ marginTop: 10 }}>
-          {status && <div className="alert">{status}</div>}
-          {error && <div className="alert alert-error">{error}</div>}
+          {status && <div className="alert">{tr(status)}</div>}
+          {error && <div className="alert alert-error">{tr(error)}</div>}
         </div>
       )}
 
       {step === "idle" && (
         <div className="card">
-          <p>Ready. Click Start Scanning to scan another QR.</p>
-          <button className="primary" onClick={beginScanItem} disabled={!harvestReady}>
-            Start Scanning
-          </button>
+          <p>{tr("Ready. Click Start Scanning to scan another QR.")}</p>
+          <button className="primary" onClick={beginScanItem} disabled={!harvestReady}>{tr("Start Scanning")}</button>
           {!harvestReady && (
-            <div style={{ marginTop: 10, fontSize: 13, opacity: 0.8 }}>
-              Please complete Harvest Log setup above first.
-            </div>
+            <div style={{ marginTop: 10, fontSize: 13, opacity: 0.8 }}>{tr("Please complete Harvest Log setup above first.")}</div>
           )}
         </div>
       )}
 
       {step === "scanItem" && (
         <div className="card">
-          <p>
-            Scan Item QR (Key Column: <strong>{keyColumn}</strong>)
+          <p>{tr("Scan Item QR (Key Column: ")}<strong>{keyColumn}</strong>)
           </p>
           <div id="harvest-item-reader" />
           <button
@@ -482,19 +474,16 @@ export default function HarvestManagementPage() {
               setError("");
               resetStateForNewScan();
             }}
-          >
-            Stop
-          </button>
+          >{tr("Stop")}</button>
         </div>
       )}
 
       {step === "viewItem" && (
         <div className="card">
           <div>
-            <strong>Scanned Key:</strong> {itemKey}
+            <strong>{tr("Scanned Key:")}</strong> {itemKey}
             {itemKeyUsed && itemKeyUsed !== itemKey ? (
-              <span style={{ marginLeft: 10, fontSize: 13, opacity: 0.85 }}>
-                (Sheet key: <strong>{itemKeyUsed}</strong>)
+              <span style={{ marginLeft: 10, fontSize: 13, opacity: 0.85 }}>{tr("(Sheet key: ")}<strong>{itemKeyUsed}</strong>)
               </span>
             ) : null}
           </div>
@@ -505,9 +494,7 @@ export default function HarvestManagementPage() {
               onClick={beginVerifyHarvest}
               disabled={harvestExists}
               style={harvestExists ? { opacity: 0.4, cursor: "not-allowed" } : undefined}
-            >
-              Harvest
-            </button>
+            >{tr("Harvest")}</button>
 
             <button
               onClick={() => {
@@ -516,56 +503,45 @@ export default function HarvestManagementPage() {
               }}
               disabled={!harvestExists}
               style={!harvestExists ? { opacity: 0.4, cursor: "not-allowed" } : undefined}
-            >
-              Harvest Form
-            </button>
+            >{tr("Harvest Form")}</button>
 
             <button
               onClick={beginVerifyProcessing}
               disabled={!harvestExists}
               style={!harvestExists ? { opacity: 0.4, cursor: "not-allowed", filter: "blur(0.4px)" } : undefined}
-              title={!harvestExists ? "Save Harvest first to create a log record." : "Scan processing label to continue."}
-            >
-              Wood Processing
-            </button>
+              title={!harvestExists ? tr("Save Harvest first to create a log record.") : tr("Scan processing label to continue.")}
+            >{tr("Wood Processing")}</button>
 
             <button
               onClick={async () => {
                 await returnToIdleReady("Ready to scan next item.");
               }}
-            >
-              Done
-            </button>
+            >{tr("Done")}</button>
           </div>
 
-          <h3 style={{ marginTop: 14 }}>Item details</h3>
+          <h3 style={{ marginTop: 14 }}>{tr("Item details")}</h3>
           <PrettyDetails item={item} preferredOrder={headers} />
         </div>
       )}
 
       {step === "verifyHarvest" && (
         <div className="card">
-          <p>
-            Scan Harvest Label QR (must match item: <strong>{itemKey}</strong>).
+          <p>{tr("Scan Harvest Label QR (must match item: ")}<strong>{itemKey}</strong>).
           </p>
           <div id="harvest-label-reader" />
-          <button style={{ marginTop: 10 }} onClick={() => setStep("viewItem")}>
-            Cancel
-          </button>
+          <button style={{ marginTop: 10 }} onClick={() => setStep("viewItem")}>{tr("Cancel")}</button>
         </div>
       )}
 
       {step === "harvestForm" && (
         <div className="card">
-          <h3>Harvest Form</h3>
+          <h3>{tr("Harvest Form")}</h3>
           <div style={{ marginBottom: 10 }}>
-            <strong>Item:</strong> {itemKey}
+            <strong>{tr("Item:")}</strong> {itemKey}
           </div>
 
           <div className="grid">
-            <label className="field">
-              Harvest Date
-              <input
+            <label className="field">{tr("Harvest Date")}<input
                 type="date"
                 value={harvestForm.harvestingDate}
                 onChange={(e) => setHarvestForm((p) => ({ ...p, harvestingDate: e.target.value }))}
@@ -573,27 +549,21 @@ export default function HarvestManagementPage() {
               />
             </label>
 
-            <label className="field">
-              Number of Shoots
-              <input
+            <label className="field">{tr("Number of Shoots")}<input
                 value={harvestForm.numberOfShoot}
                 onChange={(e) => setHarvestForm((p) => ({ ...p, numberOfShoot: e.target.value }))}
                 disabled={harvestFormMode === "view"}
               />
             </label>
 
-            <label className="field">
-              Shoot 1 length
-              <input
+            <label className="field">{tr("Shoot 1 length")}<input
                 value={harvestForm.shoot1Length}
                 onChange={(e) => setHarvestForm((p) => ({ ...p, shoot1Length: e.target.value }))}
                 disabled={harvestFormMode === "view"}
               />
             </label>
 
-            <label className="field">
-              Shoot 2 length
-              <input
+            <label className="field">{tr("Shoot 2 length")}<input
                 value={harvestForm.shoot2Length}
                 onChange={(e) => setHarvestForm((p) => ({ ...p, shoot2Length: e.target.value }))}
                 disabled={harvestFormMode === "view"}
@@ -607,12 +577,10 @@ export default function HarvestManagementPage() {
 
           <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 12 }}>
             {harvestFormMode === "view" ? (
-              <button className="primary" onClick={() => setHarvestFormMode("edit")}>
-                Edit
-              </button>
+              <button className="primary" onClick={() => setHarvestFormMode("edit")}>{tr("Edit")}</button>
             ) : (
               <button className="primary" onClick={saveHarvest} disabled={isSaving}>
-                {isSaving ? "Saving…" : "Save"}
+                {isSaving ? tr("Saving…") : tr("Save")}
               </button>
             )}
 
@@ -624,36 +592,29 @@ export default function HarvestManagementPage() {
                 setError("");
               }}
               disabled={isSaving}
-            >
-              Back
-            </button>
+            >{tr("Back")}</button>
           </div>
         </div>
       )}
 
       {step === "verifyProcessing" && (
         <div className="card">
-          <p>
-            Scan Processing Label QR (must match item: <strong>{itemKey}</strong>).
+          <p>{tr("Scan Processing Label QR (must match item: ")}<strong>{itemKey}</strong>).
           </p>
           <div id="processing-label-reader" />
-          <button style={{ marginTop: 10 }} onClick={() => setStep("viewItem")}>
-            Cancel
-          </button>
+          <button style={{ marginTop: 10 }} onClick={() => setStep("viewItem")}>{tr("Cancel")}</button>
         </div>
       )}
 
       {step === "processingForm" && (
         <div className="card">
-          <h3>Wood Processing Form</h3>
+          <h3>{tr("Wood Processing Form")}</h3>
           <div style={{ marginBottom: 10 }}>
-            <strong>Item:</strong> {itemKey}
+            <strong>{tr("Item:")}</strong> {itemKey}
           </div>
 
           <div className="grid">
-            <label className="field">
-              Processing Date
-              <input
+            <label className="field">{tr("Processing Date")}<input
                 type="date"
                 value={processingForm.processingDate}
                 onChange={(e) => setProcessingForm((p) => ({ ...p, processingDate: e.target.value }))}
@@ -661,45 +622,35 @@ export default function HarvestManagementPage() {
               />
             </label>
 
-            <label className="field">
-              #X-Large (&gt;1 cm)
-              <input
+            <label className="field">{tr("#X-Large (>1 cm)")}<input
                 value={processingForm.xLarge}
                 onChange={(e) => setProcessingForm((p) => ({ ...p, xLarge: e.target.value }))}
                 disabled={processingFormMode === "view"}
               />
             </label>
 
-            <label className="field">
-              #Large (&gt;8 mm)
-              <input
+            <label className="field">{tr("#Large (>8 mm)")}<input
                 value={processingForm.large}
                 onChange={(e) => setProcessingForm((p) => ({ ...p, large: e.target.value }))}
                 disabled={processingFormMode === "view"}
               />
             </label>
 
-            <label className="field">
-              #Medium
-              <input
+            <label className="field">{tr("#Medium")}<input
                 value={processingForm.medium}
                 onChange={(e) => setProcessingForm((p) => ({ ...p, medium: e.target.value }))}
                 disabled={processingFormMode === "view"}
               />
             </label>
 
-            <label className="field">
-              #Small
-              <input
+            <label className="field">{tr("#Small")}<input
                 value={processingForm.small}
                 onChange={(e) => setProcessingForm((p) => ({ ...p, small: e.target.value }))}
                 disabled={processingFormMode === "view"}
               />
             </label>
 
-            <label className="field">
-              #OR
-              <input
+            <label className="field">{tr("#OR")}<input
                 value={processingForm.orCount}
                 onChange={(e) => setProcessingForm((p) => ({ ...p, orCount: e.target.value }))}
                 disabled={processingFormMode === "view"}
@@ -709,12 +660,10 @@ export default function HarvestManagementPage() {
 
           <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 12 }}>
             {processingFormMode === "view" ? (
-              <button className="primary" onClick={() => setProcessingFormMode("edit")}>
-                Edit
-              </button>
+              <button className="primary" onClick={() => setProcessingFormMode("edit")}>{tr("Edit")}</button>
             ) : (
               <button className="primary" onClick={saveProcessing} disabled={isSaving}>
-                {isSaving ? "Saving…" : "Save Processing"}
+                {isSaving ? tr("Saving…") : tr("Save Processing")}
               </button>
             )}
 
@@ -726,9 +675,7 @@ export default function HarvestManagementPage() {
                 setError("");
               }}
               disabled={isSaving}
-            >
-              Back
-            </button>
+            >{tr("Back")}</button>
           </div>
         </div>
       )}

@@ -489,6 +489,7 @@ export async function appendBinStorage({
 export async function getExistingChildrenForParent({
   mode,
   parentLabel,
+  includeMemberships = false,
 }) {
   const s = requireStorageSettings();
 
@@ -504,10 +505,12 @@ export async function getExistingChildrenForParent({
       sheetName,
       mode,
       parentLabel,
+      includeMemberships,
     },
     { timeoutMs: 12000 }
   );
 
+  if (includeMemberships) return { children: r.children || [], memberships: Array.isArray(r.memberships) ? r.memberships : null };
   return r.children || [];
 }
 
@@ -655,6 +658,8 @@ export async function updatePackingByRow({
   binNumber,
   packingQuantity,
   noteAppend,
+  autoScans,
+  expectedRecord,
 }) {
   const s = requirePackingSettings(needs);
 
@@ -669,6 +674,7 @@ export async function updatePackingByRow({
       binNumber,
       packingQuantity,
       noteAppend,
+      ...(autoScans ? { autoScans, expectedRecord } : {}),
     },
     { timeoutMs: 15000 }
   );
@@ -767,6 +773,15 @@ export async function updateUnpackingByRow({
 // ======================================================
 // GRAFTING PACKING / UNPACKING
 // ======================================================
+
+export async function getGraftingRowsByAnyLabels({ labels }) {
+  const s = requirePackingSettings("grafting");
+  return callApi("getGraftingRowsByAnyLabels", {
+    spreadsheetId: s.packingSpreadsheetId,
+    sheetName: s._packingSheetName,
+    labels,
+  }, { timeoutMs: 15000 });
+}
 
 export async function getGraftingRowsByScionRootstock({
   scionLabelValue,
@@ -1041,3 +1056,6 @@ export const getMappedReportSchema = (payload) => callApi("mappedReportSchema", 
 export const lookupMappedReport = (payload) => callApi("mappedReportLookup", payload, { timeoutMs: 60000 });
 export const saveMappedReport = (payload) => callApi("mappedReportSave", payload, { timeoutMs: 60000 });
 export const saveMappedStorage = (payload) => callApi("mappedStorageAction", payload, { timeoutMs: 60000 });
+
+// Burst validation never writes and returns an independent latest-state snapshot for each child.
+export const lookupMappedStorageBatch = (payload) => callApi("mappedStorageLookupBatch", payload, { timeoutMs: 60000 });

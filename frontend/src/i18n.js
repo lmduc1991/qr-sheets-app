@@ -1,6 +1,7 @@
 // src/i18n.js
 import React, { createContext, useContext, useEffect, useMemo, useState } from "react";
-import { loadSettings, onSettingsChange } from "./store/settingsStore";
+import { loadSettings, saveSettings, onSettingsChange } from "./store/settingsStore";
+import { UI_TRANSLATIONS } from "./uiTranslations";
 
 /**
  * IMPORTANT:
@@ -498,34 +499,66 @@ const DICT = {
   },
 };
 
-function normalizeLang(lang) {
+export const APP_LANGUAGES = [
+  { id: "en-CA", label: "English (Canada)" },
+  { id: "vi-VN", label: "Tiếng Việt (Vietnamese)" },
+  { id: "es-MX", label: "Español (México)" },
+];
+
+export function normalizeLang(lang) {
   const s = String(lang || "").toLowerCase().trim();
-  if (s.startsWith("vi")) return "vi";
-  if (s.startsWith("es")) return "es";
-  return "en";
+  if (s.startsWith("vi")) return "vi-VN";
+  if (s.startsWith("es")) return "es-MX";
+  return "en-CA";
 }
 
-const I18nCtx = createContext({ lang: "en", t: (k) => k });
+export const getLanguage = () => normalizeLang(loadSettings()?.language);
+export const setLanguage = (lang) => saveSettings({ language: normalizeLang(lang) });
+
+const translations = {};
+for (const [key, english] of Object.entries(DICT.en)) {
+  translations[english] = [DICT.vi[key], DICT.es[key]];
+}
+Object.assign(translations, UI_TRANSLATIONS);
+
+const normalizeText = text => text.trim().replace(/\s+/g," ").replace(/\.\.\./g,"…");
+const translationsByText = new Map(Object.entries(translations).map(([en, value]) => [normalizeText(en), value]));
+const escapeRegex = text => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+const templates = [...translationsByText.entries()]
+  .filter(([key]) => /\{\d+\}/.test(key))
+  .map(([key, value]) => {
+    const parts = key.split(/(\{\d+\})/g);
+    const pattern = parts.map((part,i)=>i%2===0 ? escapeRegex(part) : "([\\s\\S]+?)").join("");
+    return [new RegExp("^"+pattern+"$"), value];
+  });
+
+// Translate only UI text explicitly selected at the display layer. Never call
+// this for report field IDs, actual headers, QR values, stored enum values, etc.
+export function translateText(message, locale = getLanguage()) {
+  if (typeof message !== "string" || !message.trim()) return message;
+  const id = normalizeLang(locale);
+  if (id === "en-CA") return message;
+  const index = id === "vi-VN" ? 0 : 1;
+  const normalized = normalizeText(message);
+  const exact = translationsByText.get(normalized)?.[index];
+  if (exact) return message.match(/^\s*/)[0] + exact.trim() + message.match(/\s*$/)[0];
+  for (const [pattern, options] of templates) {
+    const m = message.trim().match(pattern);
+    if (m && options[index]) return options[index].replace(/\{(\d+)\}/g, (_, i) => m[Number(i)+1] ?? "");
+  }
+  return message;
+}
+
+const I18nCtx = createContext({ lang: "en-CA", t: (k) => DICT.en[k] ?? k, text: message => message });
 
 export function I18nProvider({ children }) {
-  const [lang, setLang] = useState(() => normalizeLang(loadSettings()?.language || "en"));
-
-  useEffect(() => {
-    const off = onSettingsChange((s) => setLang(normalizeLang(s?.language || "en")));
-    return off;
-  }, []);
-
+  const [lang, setLang] = useState(getLanguage);
+  useEffect(() => onSettingsChange(s => setLang(normalizeLang(s?.language))), []);
+  useEffect(() => { document.documentElement.lang = lang; }, [lang]);
   const value = useMemo(() => {
-    const L = lang;
-    const dictEn = DICT.en || {};
-    const dict = DICT[L] || {};
-    const t = (key) => dict[key] ?? dictEn[key] ?? key;
-    return { lang: L, t };
+    const dict = DICT[lang.split("-")[0]] || DICT.en;
+    return { lang, t: key => dict[key] ?? DICT.en[key] ?? key, text: message => translateText(message, lang) };
   }, [lang]);
-
   return React.createElement(I18nCtx.Provider, { value }, children);
 }
-
-export function useT() {
-  return useContext(I18nCtx);
-}
+export function useT() { return useContext(I18nCtx); }

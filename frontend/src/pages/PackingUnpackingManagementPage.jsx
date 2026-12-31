@@ -1,3 +1,4 @@
+import { translateText as tr } from "../i18n";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   getSheetTabs,
@@ -5,7 +6,7 @@ import {
   getUnpackingRecordByLabel,
   updatePackingByRow,
   updateUnpackingByRow,
-  getGraftingRowsBySingleAndCombinationLabel,
+  getGraftingRowsByAnyLabels,
   getGraftingRowsByCombinationLabel,
 } from "../api/sheetsApi";
 import { loadSettings, saveSettings } from "../store/settingsStore";
@@ -50,6 +51,32 @@ function todayISO() {
   return `${yyyy}-${mm}-${dd}`;
 }
 
+function sameScan(a,b) {
+  const norm=v=>String(v??"").trim().replace(/^(['"])(.*)\1$/,"$2").trim();
+  const x=norm(a),y=norm(b);
+  return !!x&&!!y&&(x===y||(/^\d+$/.test(x)&&/^\d+$/.test(y)&&x.replace(/^0+(?=\d)/,"")===y.replace(/^0+(?=\d)/,"")));
+}
+
+function packingDateInput(value) {
+  if(!hasValue(value)) return todayISO();
+  const text=String(value).trim();
+  const match=text.match(/^([0-9]{4}-[0-9]{2}-[0-9]{2})(?:[ T].*)?$/);
+  return match?match[1]:"";
+}
+
+function packingFormFromRecord(record) {
+  return {
+    packingDate:packingDateInput(getFieldCI(record,"Packing Date")),
+    binNumber:String(["Bin #","Bin Number","Bin#"].map(k=>getFieldCI(record,k)).find(hasValue)??""),
+    packingQuantity:String(getFieldCI(record,"Packing Quantity")??""),
+    note:"",
+  };
+}
+const hasPackingData = record => hasValue(getFieldCI(record,"Packing Date"))||hasValue(getFieldCI(record,"Packing Quantity"));
+const legacyRowSignature = row => JSON.stringify(row?.record||{});
+const legacyCombo = row => getFieldCI(row?.record,"Combination Label");
+const duplicateGraftSize = (selected,rows) => rows.some(r=>r.rowIndex!==selected.rowIndex&&sameScan(legacyCombo(r),legacyCombo(selected))&&normCompare(r.size)===normCompare(selected.size));
+
 function parseNumberStrict(v) {
   const s = String(v ?? "").trim();
   if (!s) return { ok: false, value: 0 };
@@ -60,7 +87,7 @@ function parseNumberStrict(v) {
 
 function popup(msg) {
   try {
-    alert(String(msg || ""));
+    alert(tr(String(msg || "")));
   } catch {
     // ignore
   }
@@ -97,8 +124,7 @@ export default function PackingUnpackingManagementPage() {
   const [savingPack, setSavingPack] = useState(false);
   const [savingUnpack, setSavingUnpack] = useState(false);
 
-  const scannerRef = useRef(null);
-  const scanLockRef = useRef(false);
+  const scannerSessionRef = useRef(null);
   const [scannerOn, setScannerOn] = useState(false);
 
   const [orPackState, setOrPackState] = useState({
@@ -171,52 +197,47 @@ export default function PackingUnpackingManagementPage() {
   };
 
   async function stopScanner() {
-    try {
-      if (scannerRef.current) {
-        await scannerRef.current.stop();
-      }
-    } catch {
-      // ignore
+    const session=scannerSessionRef.current;
+    scannerSessionRef.current=null;
+    if(session){
+      session.cancelled=true;
+      if(session.handle)await session.handle.stop().catch(()=>{});
     }
-    scannerRef.current = null;
-    scanLockRef.current = false;
     setScannerOn(false);
   }
 
-  async function startSingleScan(onScan) {
-    setError("");
-    setMsg("");
-
-    setStartingScan(true);
+  async function startSingleScan(onScan, ignore="") {
+    setError("");setMsg("");setStartingScan(true);
     await stopScanner();
     setScannerOn(true);
-
-    try {
-      scannerRef.current = await startQrScanner({
-        elementId: "packing_scanner",
-        onScan: async (decodedText) => {
-          if (scanLockRef.current) return;
-          scanLockRef.current = true;
-          const value = String(decodedText || "").trim();
-          if (!value) {
-            scanLockRef.current = false;
-            return;
-          }
-          setScanWork((n) => n + 1);
-          try {
-            await stopScanner();
-            await onScan(value);
-          } finally {
-            setScanWork((n) => Math.max(0, n - 1));
-          }
+    const session={cancelled:false,accepted:false,handle:null,early:null};
+    scannerSessionRef.current=session;
+    async function finish(value) {
+      if(session.cancelled||scannerSessionRef.current!==session)return;
+      setScanWork(n=>n+1);
+      try{await stopScanner();await onScan(value);}
+      finally{setScanWork(n=>Math.max(0,n-1));}
+    }
+    try{
+      const handle=await startQrScanner({
+        elementId:"packing_scanner",
+        onScan:async decodedText=>{
+          if(session.cancelled||session.accepted||scannerSessionRef.current!==session)return;
+          const value=String(decodedText||"").trim();
+          if(!value||(ignore&&sameScan(value,ignore)))return;
+          session.accepted=true;
+          // A decoder may fire synchronously during startup. Stop this handle
+          // before opening the next stage, never a newer scanner's handle.
+          if(!session.handle){session.early=value;return;}
+          await finish(value);
         },
       });
-    } catch (e) {
-      await stopScanner();
-      setError(e?.message || "Failed to start scanner.");
-    } finally {
-      setStartingScan(false);
-    }
+      session.handle=handle;
+      if(session.cancelled||scannerSessionRef.current!==session)await handle.stop().catch(()=>{});
+      else if(session.accepted)await finish(session.early);
+    }catch(e){
+      if(!session.cancelled){await stopScanner();setError(e?.message||"Failed to start scanner.");}
+    }finally{setStartingScan(false);}
   }
 
   useEffect(() => {
@@ -383,7 +404,7 @@ export default function PackingUnpackingManagementPage() {
 
       if (normCompare(code2) !== normCompare(code1)) {
         const again = window.confirm(
-          "Second QR does NOT match the first QR.\n\nOK = Re-scan the second label\nCancel = Cancel operation (back to idle)"
+          tr("Second QR does NOT match the first QR.\n\nOK = Re-scan the second label\nCancel = Cancel operation (back to idle)")
         );
 
         if (again) {
@@ -559,125 +580,71 @@ export default function PackingUnpackingManagementPage() {
   };
 
   // ---------- Grafting Packing ----------
-  const beginGraftingPacking = async () => {
-    setError("");
-    setMsg("");
-    resetOrStates();
-    setGraftUnpackState({
-      step: "idle",
-      scannedCombinationLabel: "",
-      selectedSize: "",
-      rowIndex: null,
-      record: null,
-      rows: [],
-    });
-
-    const id = ensurePackingSetup("grafting");
-    if (!id) return;
-
-    const baseState = {
-      step: "scanFirst",
-      firstCode: "",
-      combinationLabelScanned: "",
-      selectedSize: "",
-      rowIndex: null,
-      record: null,
-      rows: [],
-    };
-    setGraftPackState(baseState);
-
-    await startSingleScan(async (firstScanned) => {
-      const firstCode = String(firstScanned || "").trim();
-      if (!firstCode) return setError("Empty QR result.");
-
-      setGraftPackState({ ...baseState, firstCode, step: "scanCombinationLabel" });
-
-      await startSingleScan(async (comboScanned) => {
-        const combinationLabelScanned = String(comboScanned || "").trim();
-        if (!combinationLabelScanned) return setError("Empty QR result.");
-
-        try {
-          const res = await getGraftingRowsBySingleAndCombinationLabel({
-            firstLabelValue: firstCode,
-            combinationLabelValue: combinationLabelScanned,
-          });
-
-          if (!res?.found) {
-            popup("Label Not Match");
-            setGraftPackState(baseState);
-            return;
-          }
-
-          const rows = Array.isArray(res.rows) ? res.rows : [];
-          if (rows.length === 1) {
-            const row = rows[0];
-            const record = row?.record || null;
-            const isAlreadyPacked =
-              hasValue(getFieldCI(record, "Packing Date")) || hasValue(getFieldCI(record, "Packing Quantity"));
-
-            setGraftPackState({
-              step: "matched",
-              firstCode,
-              combinationLabelScanned,
-              selectedSize: String(row?.size || ""),
-              rowIndex: row?.rowIndex || null,
-              record,
-              rows,
-              isAlreadyPacked,
-            });
-            return;
-          }
-
-          const sizes = uniqueSizes(rows);
-          setGraftPackState({
-            step: "selectSize",
-            firstCode,
-            combinationLabelScanned,
-            selectedSize: sizes[0] || "",
-            rowIndex: null,
-            record: null,
-            rows,
-            isAlreadyPacked: false,
-          });
-        } catch (e) {
-          setError(e?.message || "Failed to lookup grafting packing record.");
-          setGraftPackState(baseState);
+  // Search all three QR columns on the first scan. For an existing packed
+  // record there is no extra camera step. A new record must match a second,
+  // different label from the same row (legacy vine + combination sequence).
+  const scanGraftPackNext = async (selected,state) => {
+    setGraftPackState({...state,step:"scanNext"});
+    await startSingleScan(async scanned=>{
+      const next=String(scanned||"").trim();
+      try {
+        const res=await getGraftingRowsByAnyLabels({labels:[state.firstCode,next]});
+        const candidates=Array.isArray(res?.rows)?res.rows:[];
+        const fresh=candidates.find(r=>Number(r.rowIndex)===Number(selected.rowIndex));
+        if(!fresh) {
+          popup("Label Not Match: scan the matching label from the selected report row.");
+          setGraftPackState({...state,step:"scanNext"});
+          return;
         }
-      });
-    });
+        if(legacyRowSignature(fresh)!==legacyRowSignature(selected)||candidates.some(r=>r.rowIndex!==fresh.rowIndex&&legacyRowSignature(r)===legacyRowSignature(fresh))){
+          popup("The report record changed. Scan again before packing.");
+          closeGraftPack();return;
+        }
+        if(duplicateGraftSize(fresh,candidates)){
+          popup(MULTI_SIZE_MSG);closeGraftPack();return;
+        }
+        setGraftPackState({...state,step:"matched",record:fresh.record,autoScans:[state.firstCode,next],isAlreadyPacked:hasPackingData(fresh.record)});
+      }catch(e){
+        setError(e?.message||"Failed to lookup grafting packing record.");
+        setGraftPackState({...state,step:"scanNext"});
+      }
+    },state.firstCode);
   };
 
-  const confirmGraftPackSize = () => {
-    const row = resolveSingleRowBySize(graftPackState.rows, graftPackState.selectedSize);
-    if (!row) {
-      popup(MULTI_SIZE_MSG);
-      setGraftPackState({
-        step: "idle",
-        firstCode: "",
-        combinationLabelScanned: "",
-        selectedSize: "",
-        rowIndex: null,
-        record: null,
-        rows: [],
-      });
-      return;
-    }
+  const openGraftPackCandidate = async (selected,firstCode,candidates) => {
+    if(duplicateGraftSize(selected,candidates)){popup(MULTI_SIZE_MSG);closeGraftPack();return;}
+    const record=selected.record||null;
+    const state={
+      step:"matched",firstCode,combinationLabelScanned:legacyCombo(selected),
+      selectedSize:String(selected?.size||""),rowIndex:selected.rowIndex,record,rows:candidates,
+      autoScans:[firstCode],isAlreadyPacked:hasPackingData(record),
+    };
+    setGraftPackState(state);
+    if(!state.isAlreadyPacked)await scanGraftPackNext(selected,state);
+  };
 
-    const record = row.record || null;
-    const isAlreadyPacked =
-      hasValue(getFieldCI(record, "Packing Date")) || hasValue(getFieldCI(record, "Packing Quantity"));
-
-    setGraftPackState((s) => ({
-      ...s,
-      step: "matched",
-      rowIndex: row.rowIndex || null,
-      record,
-      isAlreadyPacked,
-    }));
+  const beginGraftingPacking = async () => {
+    setError("");setMsg("");resetOrStates();
+    setGraftUnpackState({step:"idle",scannedCombinationLabel:"",selectedSize:"",rowIndex:null,record:null,rows:[]});
+    const id=ensurePackingSetup("grafting");
+    if(!id)return;
+    const baseState={step:"scanFirst",firstCode:"",combinationLabelScanned:"",selectedSize:"",rowIndex:null,record:null,rows:[],autoScans:[]};
+    setGraftPackState(baseState);
+    await startSingleScan(async scanned=>{
+      const firstCode=String(scanned||"").trim();
+      if(!firstCode)return setError("Empty QR result.");
+      try{
+        const res=await getGraftingRowsByAnyLabels({labels:[firstCode]});
+        const rows=Array.isArray(res?.rows)?res.rows:[];
+        if(!rows.length){popup("Record not found in report. Operation cancelled.");closeGraftPack();return;}
+        if(rows.length===1){await openGraftPackCandidate(rows[0],firstCode,rows);return;}
+        setGraftPackState({...baseState,step:"selectRecord",firstCode,rows});
+      }catch(e){setError(e?.message||"Failed to lookup grafting packing record.");closeGraftPack();}
+    });
   };
 
   const goToGraftPackForm = () => {
-    setPackForm({ packingDate: todayISO(), binNumber: "", packingQuantity: "", note: "" });
+    setPackForm(packingFormFromRecord(graftPackState.record));
     setGraftPackState((s) => ({ ...s, step: "form" }));
   };
 
@@ -688,6 +655,7 @@ export default function PackingUnpackingManagementPage() {
     const id = ensurePackingSetup("grafting");
     if (!id) return;
     if (!graftPackState.rowIndex) return setError("Missing rowIndex.");
+    if(!hasPackingData(graftPackState.record)&&graftPackState.autoScans?.length!==2)return setError("Scan the matching vine and combination QR labels before packing.");
     if (!packForm.packingDate.trim()) return setError("Packing Date is required.");
     if (!String(packForm.binNumber || "").trim()) return setError("Bin # is required.");
     if (!String(packForm.packingQuantity || "").trim()) return setError("Packing Quantity is required.");
@@ -707,6 +675,8 @@ export default function PackingUnpackingManagementPage() {
       await updatePackingByRow({
         needs: "grafting",
         rowIndex: graftPackState.rowIndex,
+        autoScans:graftPackState.autoScans,
+        expectedRecord:graftPackState.record,
         packingDate: packForm.packingDate.trim(),
         binNumber: String(packForm.binNumber || "").trim(),
         packingQuantity: String(packForm.packingQuantity).trim(),
@@ -714,9 +684,7 @@ export default function PackingUnpackingManagementPage() {
       });
 
       setMsg("Saved grafting packing.");
-      const res = await getGraftingRowsByCombinationLabel({
-        combinationLabelValue: graftPackState.combinationLabelScanned,
-      });
+      const res = await getGraftingRowsByAnyLabels({ labels:graftPackState.autoScans });
       const rows = Array.isArray(res?.rows) ? res.rows : [];
       const refreshed =
         rows.find((row) => Number(row?.rowIndex) === Number(graftPackState.rowIndex)) || null;
@@ -921,7 +889,7 @@ export default function PackingUnpackingManagementPage() {
     const keys = Object.keys(record);
     return (
       <div className="card" style={{ marginTop: 10 }}>
-        <div style={{ fontSize: 13, opacity: 0.85, marginBottom: 8 }}>Record</div>
+        <div style={{ fontSize: 13, opacity: 0.85, marginBottom: 8 }}>{tr("Record")}</div>
         <div style={{ maxHeight: 260, overflow: "auto", fontSize: 13 }}>
           {keys.map((k) => (
             <div key={k} style={{ display: "flex", gap: 10, padding: "4px 0", borderBottom: "1px solid #eee" }}>
@@ -957,17 +925,15 @@ export default function PackingUnpackingManagementPage() {
 
   return (
     <div className="page" style={{ maxWidth: 980 }}>
-      <h2>Packing / Unpacking Management</h2>
+      <h2>{tr("Packing / Unpacking Management")}</h2>
 
-      {error && <div className="alert alert-error">{error}</div>}
-      {msg && <div className="alert alert-ok">{msg}</div>}
+      {error && <div className="alert alert-error">{tr(error)}</div>}
+      {msg && <div className="alert alert-ok">{tr(msg)}</div>}
 
       <div className="card">
-        <h3>Setup (Packing / Unpacking Sheet)</h3>
+        <h3>{tr("Setup (Packing / Unpacking Sheet)")}</h3>
 
-        <label className="field">
-          Google Sheet link
-          <input
+        <label className="field">{tr("Google Sheet link")}<input
             value={packingUrl}
             onChange={(e) => {
               setPackingUrl(e.target.value);
@@ -982,13 +948,11 @@ export default function PackingUnpackingManagementPage() {
         </label>
 
         <button onClick={loadTabs} disabled={loadingTabs || setupLocked || !draftId}>
-          {loadingTabs ? "Loading..." : "Load Tabs"}
+          {loadingTabs ? tr("Loading...") : tr("Load Tabs")}
         </button>
 
         <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12, marginTop: 12 }}>
-          <label className="field">
-            OR tab name
-            <select
+          <label className="field">{tr("OR tab name")}<select
               value={orTab}
               onChange={(e) =>
                 updateSettings({
@@ -999,7 +963,7 @@ export default function PackingUnpackingManagementPage() {
               }
               disabled={setupLocked || loadingTabs || setupChanged || loadedTabsId !== draftId || !tabs.length}
             >
-              <option value="">-- Select OR tab --</option>
+              <option value="">{tr("-- Select OR tab --")}</option>
               {tabs.map((t) => (
                 <option key={`or-${t}`} value={t}>
                   {t}
@@ -1008,9 +972,7 @@ export default function PackingUnpackingManagementPage() {
             </select>
           </label>
 
-          <label className="field">
-            GRAFTING tab name
-            <select
+          <label className="field">{tr("GRAFTING tab name")}<select
               value={graftingTab}
               onChange={(e) =>
                 updateSettings({
@@ -1021,7 +983,7 @@ export default function PackingUnpackingManagementPage() {
               }
               disabled={setupLocked || loadingTabs || setupChanged || loadedTabsId !== draftId || !tabs.length}
             >
-              <option value="">-- Select GRAFTING tab --</option>
+              <option value="">{tr("-- Select GRAFTING tab --")}</option>
               {tabs.map((t) => (
                 <option key={`graft-${t}`} value={t}>
                   {t}
@@ -1031,13 +993,9 @@ export default function PackingUnpackingManagementPage() {
           </label>
         </div>
 
-        <div style={{ marginTop: 10, fontSize: 13, opacity: 0.8 }}>
-          Load tabs, then choose OR and GRAFTING tabs. Settings save immediately when you change the dropdowns.
-        </div>
-        {setupChanged && <div className="alert" style={{ marginTop: 10 }}>Click Load Tabs to apply the new Google Sheet link before scanning.</div>}
-        {setupLocked && <div style={{ marginTop: 10 }}>
-          Finish or reset the current operation before changing the sheet or tabs.
-          <button style={{ marginLeft: 8 }} disabled={savingPack || savingUnpack || startingScan || scanWork > 0 || resetting} onClick={async () => {
+        <div style={{ marginTop: 10, fontSize: 13, opacity: 0.8 }}>{tr("Load tabs, then choose OR and GRAFTING tabs. Settings save immediately when you change the dropdowns.")}</div>
+        {setupChanged && <div className="alert" style={{ marginTop: 10 }}>{tr("Click Load Tabs to apply the new Google Sheet link before scanning.")}</div>}
+        {setupLocked && <div style={{ marginTop: 10 }}>{tr("Finish or reset the current operation before changing the sheet or tabs.")}<button style={{ marginLeft: 8 }} disabled={savingPack || savingUnpack || startingScan || scanWork > 0 || resetting} onClick={async () => {
             setResetting(true);
             try {
               await stopScanner();
@@ -1048,26 +1006,18 @@ export default function PackingUnpackingManagementPage() {
             } finally {
               setResetting(false);
             }
-          }}>Reset current operation</button>
+          }}>{tr("Reset current operation")}</button>
         </div>}
       </div>
 
       <div className="card">
-        <h3>Choose operation</h3>
+        <h3>{tr("Choose operation")}</h3>
 
         <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
-          <button className="primary" onClick={beginOrPacking} disabled={savingPack || savingUnpack || loadingTabs || setupChanged || resetting || startingScan || scannerOn || scanWork > 0 || !orTab}>
-            OR-Packing
-          </button>
-          <button className="primary" onClick={beginOrUnpacking} disabled={savingPack || savingUnpack || loadingTabs || setupChanged || resetting || startingScan || scannerOn || scanWork > 0 || !orTab}>
-            OR-Unpacking
-          </button>
-          <button className="primary" onClick={beginGraftingPacking} disabled={savingPack || savingUnpack || loadingTabs || setupChanged || resetting || startingScan || scannerOn || scanWork > 0 || !graftingTab}>
-            Grafting-Packing
-          </button>
-          <button className="primary" onClick={beginGraftingUnpacking} disabled={savingPack || savingUnpack || loadingTabs || setupChanged || resetting || startingScan || scannerOn || scanWork > 0 || !graftingTab}>
-            Grafting-Unpacking
-          </button>
+          <button className="primary" onClick={beginOrPacking} disabled={savingPack || savingUnpack || loadingTabs || setupChanged || resetting || startingScan || scannerOn || scanWork > 0 || !orTab}>{tr("OR-Packing")}</button>
+          <button className="primary" onClick={beginOrUnpacking} disabled={savingPack || savingUnpack || loadingTabs || setupChanged || resetting || startingScan || scannerOn || scanWork > 0 || !orTab}>{tr("OR-Unpacking")}</button>
+          <button className="primary" onClick={beginGraftingPacking} disabled={savingPack || savingUnpack || loadingTabs || setupChanged || resetting || startingScan || scannerOn || scanWork > 0 || !graftingTab}>{tr("Grafting-Packing")}</button>
+          <button className="primary" onClick={beginGraftingUnpacking} disabled={savingPack || savingUnpack || loadingTabs || setupChanged || resetting || startingScan || scannerOn || scanWork > 0 || !graftingTab}>{tr("Grafting-Unpacking")}</button>
         </div>
 
         <div style={{ marginTop: 12 }}>
@@ -1077,21 +1027,17 @@ export default function PackingUnpackingManagementPage() {
 
       {(orPackState.step !== "idle" || orPackState.record) && (
         <div className="card">
-          <h3>OR-Packing</h3>
+          <h3>{tr("OR-Packing")}</h3>
 
-          {orPackState.step === "scan1" && <div className="alert">Scan the OR label QR.</div>}
+          {orPackState.step === "scan1" && <div className="alert">{tr("Scan the OR label QR.")}</div>}
 
           {orPackState.step === "need2" && (
             <div style={{ marginTop: 10, display: "flex", gap: 10, flexWrap: "wrap" }}>
-              <button className="primary" onClick={beginOrPackingRequireSecondScan} disabled={savingPack || savingUnpack}>
-                Packing
-              </button>
+              <button className="primary" onClick={beginOrPackingRequireSecondScan} disabled={savingPack || savingUnpack}>{tr("Packing")}</button>
               <button
                 onClick={() => setOrPackState({ step: "idle", code1: "", rowIndex: null, record: null, isAlreadyPacked: false })}
                 disabled={savingPack || savingUnpack}
-              >
-                Cancel
-              </button>
+              >{tr("Cancel")}</button>
             </div>
           )}
 
@@ -1100,50 +1046,36 @@ export default function PackingUnpackingManagementPage() {
               <button
                 className="primary"
                 onClick={() => {
-                  setPackForm({ packingDate: todayISO(), binNumber: "", packingQuantity: "", note: "" });
+                  setPackForm(packingFormFromRecord(orPackState.record));
                   setOrPackState((s) => ({ ...s, step: "form" }));
                 }}
                 disabled={savingPack || savingUnpack}
-              >
-                Edit Packing Form
-              </button>
+              >{tr("Edit Packing Form")}</button>
               <button
                 onClick={() => setOrPackState({ step: "idle", code1: "", rowIndex: null, record: null, isAlreadyPacked: false })}
                 disabled={savingPack || savingUnpack}
-              >
-                Done
-              </button>
+              >{tr("Done")}</button>
             </div>
           )}
 
           {orPackState.step === "form" && (
             <div className="card" style={{ marginTop: 12 }}>
-              <h4>Packing Form</h4>
-              <label className="field">
-                Packing Date
-                <input type="date" value={packForm.packingDate} onChange={(e) => setPackForm((p) => ({ ...p, packingDate: e.target.value }))} disabled={savingPack} />
+              <h4>{tr("Packing Form")}</h4>
+              <label className="field">{tr("Packing Date")}<input type="date" value={packForm.packingDate} onChange={(e) => setPackForm((p) => ({ ...p, packingDate: e.target.value }))} disabled={savingPack} />
               </label>
-              <label className="field">
-                Bin #
-                <input value={packForm.binNumber} onChange={(e) => setPackForm((p) => ({ ...p, binNumber: e.target.value }))} placeholder="bin number" disabled={savingPack} />
+              <label className="field">{tr("Bin #")}<input value={packForm.binNumber} onChange={(e) => setPackForm((p) => ({ ...p, binNumber: e.target.value }))} placeholder={tr("bin number")} disabled={savingPack} />
               </label>
-              <label className="field">
-                Packing Quantity
-                <input value={packForm.packingQuantity} onChange={(e) => setPackForm((p) => ({ ...p, packingQuantity: e.target.value }))} placeholder="number" disabled={savingPack} />
+              <label className="field">{tr("Packing Quantity")}<input value={packForm.packingQuantity} onChange={(e) => setPackForm((p) => ({ ...p, packingQuantity: e.target.value }))} placeholder={tr("number")} disabled={savingPack} />
               </label>
-              <label className="field">
-                Note (append)
-                <textarea value={packForm.note} onChange={(e) => setPackForm((p) => ({ ...p, note: e.target.value }))} rows={3} disabled={savingPack} />
+              <label className="field">{tr("Note (append)")}<textarea value={packForm.note} onChange={(e) => setPackForm((p) => ({ ...p, note: e.target.value }))} rows={3} disabled={savingPack} />
               </label>
               <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
                 <button className="primary" onClick={saveOrPacking} disabled={savingPack}>
-                  {savingPack ? "Saving..." : "Save Packing"}
+                  {savingPack ? tr("Saving...") : tr("Save Packing")}
                 </button>
-                <button onClick={() => setOrPackState((s) => ({ ...s, step: "view" }))} disabled={savingPack}>
-                  Cancel
-                </button>
+                <button onClick={() => setOrPackState((s) => ({ ...s, step: "view" }))} disabled={savingPack}>{tr("Cancel")}</button>
               </div>
-              <div style={{ marginTop: 10, fontSize: 12, opacity: 0.8 }}>Validation: Packing Quantity cannot exceed Processing Quantity.</div>
+              <div style={{ marginTop: 10, fontSize: 12, opacity: 0.8 }}>{tr("Validation: Packing Quantity cannot exceed Processing Quantity.")}</div>
             </div>
           )}
 
@@ -1153,49 +1085,35 @@ export default function PackingUnpackingManagementPage() {
 
       {(orUnpackState.step !== "idle" || orUnpackState.record) && (
         <div className="card">
-          <h3>OR-Unpacking</h3>
+          <h3>{tr("OR-Unpacking")}</h3>
 
           {orUnpackState.step === "view" && (
             <div style={{ marginTop: 10, display: "flex", gap: 10, flexWrap: "wrap" }}>
               {orUnpackHasData ? (
-                <button className="primary" onClick={goToOrUnpackForm} disabled={savingUnpack}>
-                  Edit Unpacking Form
-                </button>
+                <button className="primary" onClick={goToOrUnpackForm} disabled={savingUnpack}>{tr("Edit Unpacking Form")}</button>
               ) : (
-                <button className="primary" onClick={goToOrUnpackForm} disabled={savingUnpack}>
-                  Unpacking
-                </button>
+                <button className="primary" onClick={goToOrUnpackForm} disabled={savingUnpack}>{tr("Unpacking")}</button>
               )}
-              <button onClick={() => setOrUnpackState({ step: "idle", code: "", rowIndex: null, record: null })} disabled={savingUnpack}>
-                Done
-              </button>
+              <button onClick={() => setOrUnpackState({ step: "idle", code: "", rowIndex: null, record: null })} disabled={savingUnpack}>{tr("Done")}</button>
             </div>
           )}
 
           {orUnpackState.step === "form" && (
             <div className="card" style={{ marginTop: 12 }}>
-              <h4>Unpacking Form</h4>
-              <label className="field">
-                Unpacking Date
-                <input type="date" value={unpackForm.unpackingDate} onChange={(e) => setUnpackForm((p) => ({ ...p, unpackingDate: e.target.value }))} disabled={savingUnpack} />
+              <h4>{tr("Unpacking Form")}</h4>
+              <label className="field">{tr("Unpacking Date")}<input type="date" value={unpackForm.unpackingDate} onChange={(e) => setUnpackForm((p) => ({ ...p, unpackingDate: e.target.value }))} disabled={savingUnpack} />
               </label>
-              <label className="field">
-                Unpacking Quantity
-                <input value={unpackForm.unpackingQuantity} onChange={(e) => setUnpackForm((p) => ({ ...p, unpackingQuantity: e.target.value }))} placeholder="number" disabled={savingUnpack} />
+              <label className="field">{tr("Unpacking Quantity")}<input value={unpackForm.unpackingQuantity} onChange={(e) => setUnpackForm((p) => ({ ...p, unpackingQuantity: e.target.value }))} placeholder={tr("number")} disabled={savingUnpack} />
               </label>
-              <label className="field">
-                Note (append)
-                <textarea value={unpackForm.note} onChange={(e) => setUnpackForm((p) => ({ ...p, note: e.target.value }))} rows={3} disabled={savingUnpack} />
+              <label className="field">{tr("Note (append)")}<textarea value={unpackForm.note} onChange={(e) => setUnpackForm((p) => ({ ...p, note: e.target.value }))} rows={3} disabled={savingUnpack} />
               </label>
               <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
                 <button className="primary" onClick={saveOrUnpacking} disabled={savingUnpack}>
-                  {savingUnpack ? "Saving..." : "Save Unpacking"}
+                  {savingUnpack ? tr("Saving...") : tr("Save Unpacking")}
                 </button>
-                <button onClick={() => setOrUnpackState((s) => ({ ...s, step: "view" }))} disabled={savingUnpack}>
-                  Cancel
-                </button>
+                <button onClick={() => setOrUnpackState((s) => ({ ...s, step: "view" }))} disabled={savingUnpack}>{tr("Cancel")}</button>
               </div>
-              <div style={{ marginTop: 10, fontSize: 12, opacity: 0.8 }}>Validation: Unpacking Quantity cannot exceed Packing Quantity.</div>
+              <div style={{ marginTop: 10, fontSize: 12, opacity: 0.8 }}>{tr("Validation: Unpacking Quantity cannot exceed Packing Quantity.")}</div>
             </div>
           )}
 
@@ -1205,80 +1123,51 @@ export default function PackingUnpackingManagementPage() {
 
       {(graftPackState.step !== "idle" || graftPackState.record) && (
         <div className="card">
-          <h3>Grafting-Packing</h3>
+          <h3>{tr("Grafting-Packing")}</h3>
 
-          {graftPackState.step === "scanFirst" && <div className="alert">Scan the Scion White Code or Rootstock White Code QR.</div>}
-          {graftPackState.step === "scanCombinationLabel" && <div className="alert">Scan the Combination Label QR.</div>}
-
-          {graftPackState.step === "selectSize" && (
+          {graftPackState.step === "scanFirst" && <div className="alert">{tr("Scan the Scion, Rootstock or Combination Label QR.")}</div>}
+          {graftPackState.step === "scanNext" && <>
+            <div className="alert">{tr("Scan the matching vine or combination label. It must be a different label from the selected report row.")}</div>
+            {!scannerOn&&!startingScan&&!scanWork&&<button className="primary" onClick={()=>scanGraftPackNext({rowIndex:graftPackState.rowIndex,record:graftPackState.record},graftPackState)}>{tr("Rescan matching label")}</button>}
+          </>}
+          {graftPackState.step === "selectRecord" && (
             <div className="card" style={{ marginTop: 12 }}>
-              <label className="field">
-                Choose Size
-                <select
-                  value={graftPackState.selectedSize}
-                  onChange={(e) => setGraftPackState((s) => ({ ...s, selectedSize: e.target.value }))}
-                >
-                  {uniqueSizes(graftPackState.rows).map((size) => (
-                    <option key={size} value={size}>
-                      {size}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
-                <button className="primary" onClick={confirmGraftPackSize}>
-                  Open Record
-                </button>
-                <button onClick={closeGraftPack}>Cancel</button>
-              </div>
+              <h4>{tr("Choose matching row")}</h4>
+              {graftPackState.rows.map(selected=><button key={selected.rowIndex} onClick={()=>openGraftPackCandidate(selected,graftPackState.firstCode,graftPackState.rows)} disabled={scannerOn||startingScan||scanWork>0||savingPack}>{tr("Row ")}{selected.rowIndex}{selected.size?tr(" · Size ")+selected.size:""}{legacyCombo(selected)?tr(" · Combination ")+legacyCombo(selected):""}{selected.combinationLabelNo?tr(" · Report No. ")+selected.combinationLabelNo:""}{hasPackingData(selected.record)?tr(" · Packed"):""}
+              </button>)}
+              <button onClick={closeGraftPack}>{tr("Cancel")}</button>
             </div>
           )}
 
           {graftPackState.step === "matched" && (
             <div style={{ marginTop: 10, display: "flex", gap: 10, flexWrap: "wrap" }}>
               {graftPackState.isAlreadyPacked ? (
-                <button className="primary" onClick={goToGraftPackForm} disabled={savingPack || savingUnpack}>
-                  Edit Packing Form
-                </button>
+                <button className="primary" onClick={goToGraftPackForm} disabled={savingPack || savingUnpack}>{tr("Edit Packing Form")}</button>
               ) : (
-                <button className="primary" onClick={goToGraftPackForm} disabled={savingPack || savingUnpack}>
-                  Packing
-                </button>
+                <button className="primary" onClick={goToGraftPackForm} disabled={savingPack || savingUnpack}>{tr("Packing")}</button>
               )}
-              <button onClick={closeGraftPack} disabled={savingPack || savingUnpack}>
-                Done
-              </button>
+              <button onClick={closeGraftPack} disabled={savingPack || savingUnpack}>{tr("Done")}</button>
             </div>
           )}
 
           {graftPackState.step === "form" && (
             <div className="card" style={{ marginTop: 12 }}>
-              <h4>Packing Form</h4>
-              <label className="field">
-                Bin #
-                <input value={packForm.binNumber} onChange={(e) => setPackForm((p) => ({ ...p, binNumber: e.target.value }))} placeholder="Bin # (required)" disabled={savingPack} />
+              <h4>{tr("Packing Form")}</h4>
+              <label className="field">{tr("Bin #")}<input value={packForm.binNumber} onChange={(e) => setPackForm((p) => ({ ...p, binNumber: e.target.value }))} placeholder={tr("Bin # (required)")} disabled={savingPack} />
               </label>
-              <label className="field">
-                Packing Date
-                <input type="date" value={packForm.packingDate} onChange={(e) => setPackForm((p) => ({ ...p, packingDate: e.target.value }))} disabled={savingPack} />
+              <label className="field">{tr("Packing Date")}<input type="date" value={packForm.packingDate} onChange={(e) => setPackForm((p) => ({ ...p, packingDate: e.target.value }))} disabled={savingPack} />
               </label>
-              <label className="field">
-                Packing Quantity
-                <input value={packForm.packingQuantity} onChange={(e) => setPackForm((p) => ({ ...p, packingQuantity: e.target.value }))} placeholder="number" disabled={savingPack} />
+              <label className="field">{tr("Packing Quantity")}<input value={packForm.packingQuantity} onChange={(e) => setPackForm((p) => ({ ...p, packingQuantity: e.target.value }))} placeholder={tr("number")} disabled={savingPack} />
               </label>
-              <label className="field">
-                Note (append)
-                <textarea value={packForm.note} onChange={(e) => setPackForm((p) => ({ ...p, note: e.target.value }))} rows={3} disabled={savingPack} />
+              <label className="field">{tr("Note (append)")}<textarea value={packForm.note} onChange={(e) => setPackForm((p) => ({ ...p, note: e.target.value }))} rows={3} disabled={savingPack} />
               </label>
               <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
                 <button className="primary" onClick={saveGraftingPacking} disabled={savingPack}>
-                  {savingPack ? "Saving..." : "Save Packing"}
+                  {savingPack ? tr("Saving...") : tr("Save Packing")}
                 </button>
-                <button onClick={() => setGraftPackState((s) => ({ ...s, step: "matched" }))} disabled={savingPack}>
-                  Cancel
-                </button>
+                <button onClick={() => setGraftPackState((s) => ({ ...s, step: "matched" }))} disabled={savingPack}>{tr("Cancel")}</button>
               </div>
-              <div style={{ marginTop: 10, fontSize: 12, opacity: 0.8 }}>Validation: Packing Quantity cannot exceed Processing Quantity.</div>
+              <div style={{ marginTop: 10, fontSize: 12, opacity: 0.8 }}>{tr("Validation: Packing Quantity cannot exceed Processing Quantity.")}</div>
             </div>
           )}
 
@@ -1288,15 +1177,13 @@ export default function PackingUnpackingManagementPage() {
 
       {(graftUnpackState.step !== "idle" || graftUnpackState.record) && (
         <div className="card">
-          <h3>Grafting-Unpacking</h3>
+          <h3>{tr("Grafting-Unpacking")}</h3>
 
-          {graftUnpackState.step === "scanCombinationLabel" && <div className="alert">Scan the Combination Label QR.</div>}
+          {graftUnpackState.step === "scanCombinationLabel" && <div className="alert">{tr("Scan the Combination Label QR.")}</div>}
 
           {graftUnpackState.step === "selectSize" && (
             <div className="card" style={{ marginTop: 12 }}>
-              <label className="field">
-                Choose Size
-                <select
+              <label className="field">{tr("Choose Size")}<select
                   value={graftUnpackState.selectedSize}
                   onChange={(e) => setGraftUnpackState((s) => ({ ...s, selectedSize: e.target.value }))}
                 >
@@ -1308,10 +1195,8 @@ export default function PackingUnpackingManagementPage() {
                 </select>
               </label>
               <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
-                <button className="primary" onClick={confirmGraftUnpackSize}>
-                  Open Record
-                </button>
-                <button onClick={closeGraftUnpack}>Cancel</button>
+                <button className="primary" onClick={confirmGraftUnpackSize}>{tr("Open Record")}</button>
+                <button onClick={closeGraftUnpack}>{tr("Cancel")}</button>
               </div>
             </div>
           )}
@@ -1319,44 +1204,30 @@ export default function PackingUnpackingManagementPage() {
           {graftUnpackState.step === "matched" && (
             <div style={{ marginTop: 10, display: "flex", gap: 10, flexWrap: "wrap" }}>
               {graftUnpackHasData ? (
-                <button className="primary" onClick={goToGraftUnpackForm} disabled={savingUnpack}>
-                  Edit Unpacking Form
-                </button>
+                <button className="primary" onClick={goToGraftUnpackForm} disabled={savingUnpack}>{tr("Edit Unpacking Form")}</button>
               ) : (
-                <button className="primary" onClick={goToGraftUnpackForm} disabled={savingUnpack}>
-                  Unpacking
-                </button>
+                <button className="primary" onClick={goToGraftUnpackForm} disabled={savingUnpack}>{tr("Unpacking")}</button>
               )}
-              <button onClick={closeGraftUnpack} disabled={savingUnpack}>
-                Done
-              </button>
+              <button onClick={closeGraftUnpack} disabled={savingUnpack}>{tr("Done")}</button>
             </div>
           )}
 
           {graftUnpackState.step === "form" && (
             <div className="card" style={{ marginTop: 12 }}>
-              <h4>Unpacking Form</h4>
-              <label className="field">
-                Unpacking Date
-                <input type="date" value={unpackForm.unpackingDate} onChange={(e) => setUnpackForm((p) => ({ ...p, unpackingDate: e.target.value }))} disabled={savingUnpack} />
+              <h4>{tr("Unpacking Form")}</h4>
+              <label className="field">{tr("Unpacking Date")}<input type="date" value={unpackForm.unpackingDate} onChange={(e) => setUnpackForm((p) => ({ ...p, unpackingDate: e.target.value }))} disabled={savingUnpack} />
               </label>
-              <label className="field">
-                Unpacking Quantity
-                <input value={unpackForm.unpackingQuantity} onChange={(e) => setUnpackForm((p) => ({ ...p, unpackingQuantity: e.target.value }))} placeholder="number" disabled={savingUnpack} />
+              <label className="field">{tr("Unpacking Quantity")}<input value={unpackForm.unpackingQuantity} onChange={(e) => setUnpackForm((p) => ({ ...p, unpackingQuantity: e.target.value }))} placeholder={tr("number")} disabled={savingUnpack} />
               </label>
-              <label className="field">
-                Note (append)
-                <textarea value={unpackForm.note} onChange={(e) => setUnpackForm((p) => ({ ...p, note: e.target.value }))} rows={3} disabled={savingUnpack} />
+              <label className="field">{tr("Note (append)")}<textarea value={unpackForm.note} onChange={(e) => setUnpackForm((p) => ({ ...p, note: e.target.value }))} rows={3} disabled={savingUnpack} />
               </label>
               <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
                 <button className="primary" onClick={saveGraftingUnpacking} disabled={savingUnpack}>
-                  {savingUnpack ? "Saving..." : "Save Unpacking"}
+                  {savingUnpack ? tr("Saving...") : tr("Save Unpacking")}
                 </button>
-                <button onClick={() => setGraftUnpackState((s) => ({ ...s, step: "matched" }))} disabled={savingUnpack}>
-                  Cancel
-                </button>
+                <button onClick={() => setGraftUnpackState((s) => ({ ...s, step: "matched" }))} disabled={savingUnpack}>{tr("Cancel")}</button>
               </div>
-              <div style={{ marginTop: 10, fontSize: 12, opacity: 0.8 }}>Validation: Unpacking Quantity cannot exceed Packing Quantity.</div>
+              <div style={{ marginTop: 10, fontSize: 12, opacity: 0.8 }}>{tr("Validation: Unpacking Quantity cannot exceed Packing Quantity.")}</div>
             </div>
           )}
 

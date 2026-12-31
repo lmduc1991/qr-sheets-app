@@ -1,3 +1,4 @@
+import { translateText as tr } from "./i18n";
 import { NavLink, Routes, Route, Navigate } from "react-router-dom";
 import { useEffect, useState } from "react";
 import "./App.css";
@@ -22,32 +23,20 @@ export default function App() {
   return (
     <div className="app-layout">
       <header className="app-header">
-        <div className="app-title">QR Sheets App</div>
+        <div className="app-title">{tr("QR Sheets App")}</div>
 
         <nav className="app-tabs">
-          <NavLink className={({ isActive }) => "tab" + (isActive ? " tab-active" : "")} to="/items">
-            Item Management
-          </NavLink>
+          <NavLink className={({ isActive }) => "tab" + (isActive ? " tab-active" : "")} to="/items">{tr("Item Management")}</NavLink>
 
-          <NavLink className={({ isActive }) => "tab" + (isActive ? " tab-active" : "")} to="/harvest">
-            Harvest Management
-          </NavLink>
+          <NavLink className={({ isActive }) => "tab" + (isActive ? " tab-active" : "")} to="/harvest">{tr("Harvest Management")}</NavLink>
 
-          <NavLink className={({ isActive }) => "tab" + (isActive ? " tab-active" : "")} to="/storage">
-            Bin Storage
-          </NavLink>
+          <NavLink className={({ isActive }) => "tab" + (isActive ? " tab-active" : "")} to="/storage">{tr("Bin Storage")}</NavLink>
 
-          <NavLink className={({ isActive }) => "tab" + (isActive ? " tab-active" : "")} to="/packing">
-            Packing / Unpacking
-          </NavLink>
+          <NavLink className={({ isActive }) => "tab" + (isActive ? " tab-active" : "")} to="/packing">{tr("Packing / Unpacking")}</NavLink>
 
-          <NavLink className={({ isActive }) => "tab" + (isActive ? " tab-active" : "")} to="/label-check">
-            Label Check
-          </NavLink>
+          <NavLink className={({ isActive }) => "tab" + (isActive ? " tab-active" : "")} to="/label-check">{tr("Label Check")}</NavLink>
 
-          <NavLink className={({ isActive }) => "tab" + (isActive ? " tab-active" : "")} to="/setup">
-            Setup
-          </NavLink>
+          <NavLink className={({ isActive }) => "tab" + (isActive ? " tab-active" : "")} to="/setup">{tr("Setup")}</NavLink>
         </nav>
       </header>
 

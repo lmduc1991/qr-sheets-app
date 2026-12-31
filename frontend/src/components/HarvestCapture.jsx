@@ -1,3 +1,4 @@
+import { translateText as tr } from "../i18n";
 // src/components/HarvestCapture.jsx
 import { useEffect, useRef, useState } from "react";
 import { addPhoto, getPhotos, clearPhotos } from "../store/harvestStore";
@@ -123,23 +124,21 @@ export default function HarvestCapture({ itemId }) {
     setPhotos(getPhotos(itemId));
   };
 
-  if (!itemId) return <div>Please scan an item first.</div>;
+  if (!itemId) return <div>{tr("Please scan an item first.")}</div>;
 
   return (
     <div>
-      {camError && <div className="alert alert-error">{camError}</div>}
+      {camError && <div className="alert alert-error">{tr(camError)}</div>}
 
       <div style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "center" }}>
         {!cameraOn ? (
           <button className="primary" onClick={startCamera} disabled={isStarting}>
-            {isStarting ? "Starting..." : "Take Picture"}
+            {isStarting ? tr("Starting...") : tr("Take Picture")}
           </button>
         ) : (
           <>
-            <button className="primary" onClick={capture}>
-              Capture
-            </button>
-            <button onClick={stopCamera}>Done</button>
+            <button className="primary" onClick={capture}>{tr("Capture")}</button>
+            <button onClick={stopCamera}>{tr("Done")}</button>
           </>
         )}
 
@@ -148,12 +147,10 @@ export default function HarvestCapture({ itemId }) {
             clearPhotos(itemId);
             setPhotos([]);
           }}
-        >
-          Clear Photos for This Item
-        </button>
+        >{tr("Clear Photos for This Item")}</button>
 
         <div>
-          <strong>Photos:</strong> {photos.length}
+          <strong>{tr("Photos:")}</strong> {photos.length}
         </div>
       </div>
 

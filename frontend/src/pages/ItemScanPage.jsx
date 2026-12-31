@@ -1,3 +1,4 @@
+import { translateText as tr } from "../i18n";
 import { useEffect, useRef, useState } from "react";
 import { loadSettings, onSettingsChange } from "../store/settingsStore";
 import { getItemByKey, updateItemByKey } from "../api/sheetsApi";
@@ -186,33 +187,30 @@ export default function ItemScanPage() {
     };
   }, []);
 
-  if (!settings?.proxyUrl) return <div>Please go to Setup first.</div>;
+  if (!settings?.proxyUrl) return <div>{tr("Please go to Setup first.")}</div>;
 
   return (
     <div className="card">
-      <h3>Scan</h3>
+      <h3>{tr("Scan")}</h3>
 
-      {status && <div className="alert">{status}</div>}
-      {error && <div className="alert alert-error">{error}</div>}
+      {status && <div className="alert">{tr(status)}</div>}
+      {error && <div className="alert alert-error">{tr(error)}</div>}
 
       {!item && (
         <>
-          <p>
-            Scan QR from your Key Column: <strong>{keyColumn}</strong>
+          <p>{tr("Scan QR from your Key Column: ")}<strong>{keyColumn}</strong>
             {itemsSheetName ? (
               <>
-                {" "}(Items tab: <strong>{itemsSheetName}</strong>)
+                {" "}{tr("(Items tab: ")}<strong>{itemsSheetName}</strong>)
               </>
             ) : null}
           </p>
 
           <div style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "center" }}>
             {!isScanning ? (
-              <button className="primary" onClick={startScanner}>
-                Start Scanning
-              </button>
+              <button className="primary" onClick={startScanner}>{tr("Start Scanning")}</button>
             ) : (
-              <button onClick={stopScanner}>Stop</button>
+              <button onClick={stopScanner}>{tr("Stop")}</button>
             )}
           </div>
 
@@ -226,27 +224,24 @@ export default function ItemScanPage() {
         <>
           <div style={{ marginBottom: 10 }}>
             <div>
-              <strong>Key:</strong> {scannedKey}
+              <strong>{tr("Key:")}</strong> {scannedKey}
               {keyUsed && keyUsed !== scannedKey ? (
-                <span style={{ marginLeft: 10, fontSize: 13, opacity: 0.85 }}>
-                  (Sheet key: <strong>{keyUsed}</strong>)
+                <span style={{ marginLeft: 10, fontSize: 13, opacity: 0.85 }}>{tr("(Sheet key: ")}<strong>{keyUsed}</strong>)
                 </span>
               ) : null}
             </div>
 
             <div style={{ display: "flex", gap: 8, marginTop: 10, flexWrap: "wrap" }}>
               <button className="primary" onClick={() => setEditing((v) => !v)}>
-                {editing ? "Cancel Edit" : "Edit"}
+                {editing ? tr("Cancel Edit") : tr("Edit")}
               </button>
-              <button onClick={scanAnother} disabled={isSaving}>
-                Scan Another
-              </button>
+              <button onClick={scanAnother} disabled={isSaving}>{tr("Scan Another")}</button>
             </div>
           </div>
 
           {editing ? (
             <>
-              <p>Edit all columns except Key ID ({keyColumn}).</p>
+              <p>{tr("Edit all columns except Key ID (")}{keyColumn}).</p>
               <div className="grid">
                 {headers
                   .filter((h) => h && h !== keyColumn)
@@ -263,12 +258,12 @@ export default function ItemScanPage() {
               </div>
 
               <button className="primary" onClick={save} disabled={isSaving}>
-                {isSaving ? "Saving..." : "Save"}
+                {isSaving ? tr("Saving...") : tr("Save")}
               </button>
             </>
           ) : (
             <div style={{ marginTop: 10 }}>
-              <h4 style={{ margin: "0 0 10px 0" }}>Item details</h4>
+              <h4 style={{ margin: "0 0 10px 0" }}>{tr("Item details")}</h4>
               <PrettyDetails item={item} preferredOrder={headers} />
             </div>
           )}
